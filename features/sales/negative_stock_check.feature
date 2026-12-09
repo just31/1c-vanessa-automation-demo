@@ -1,5 +1,6 @@
 #language: ru
-@Regression @Negative
+@Regression 
+@Negative
 
 Функционал: Контроль остатков при продаже товара
 

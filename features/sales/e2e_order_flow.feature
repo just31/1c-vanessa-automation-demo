@@ -1,5 +1,6 @@
 #language: ru
-@Regression @E2E
+@Regression 
+@E2E
 
 Функционал: Сквозной цикл закупки, заказа и продажи товара
 
