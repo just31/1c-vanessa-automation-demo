@@ -8,6 +8,17 @@
 * **Отчётность:** Allure Report (`allure-results`, скриншоты через `ImageMagick`)
 * **ОС и инструменты:** Ubuntu Linux, Bash, VS Code (`Cucumber Gherkin Full Support`, `Language 1C BSL`)
 
+## Демонстрация работы CI/CD (Видео)
+
+Короткая запись запуска автотестов из **Jenkins Pipeline** с выбором тегов, прогоном сценариев в **1С:Предприятие 8.3 (Vanessa Automation)** и формированием отчёта **Allure** со скриншотами:
+
+* **[Смотреть видео-демо запуска в Jenkins и отчёта Allure (Google Диск)](https://drive.google.com/file/d/1wQg0q0inEByLh2IXOFHJfOoHnHo-iYMr/view?usp=sharing)**
+
+Что показано на записи:
+1. Запуск параметризованной сборки (`Build with Parameters`) в Jenkins с выбором набора тегов.
+2. Автоматический старт Менеджера тестирования и Клиента тестирования 1С, выполнение сквозного (`@E2E`) и негативного (`@Negative`) сценариев.
+3. Публикация интерактивного отчёта **Allure** в сборке Jenkins со вложенными шагами `@ExportScenarios` и скриншотами ошибок.
+
 ## Структура проекта
 
 ```text
