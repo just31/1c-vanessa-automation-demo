@@ -4,7 +4,7 @@ pipeline {
     parameters {
         choice(
             name: 'RUN_TAGS',
-            choices: ['ALL', 'E2E', 'Smoke', 'Negative', 'E2E;Smoke'],
+            choices: ['ALL', 'E2E', 'Regression', 'Smoke', 'Negative', 'E2E;Smoke'],
             description: 'Какие тесты запустить (ALL — все сценарии)'
         )
     }
