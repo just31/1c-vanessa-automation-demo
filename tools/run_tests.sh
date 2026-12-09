@@ -13,16 +13,23 @@ VANESSA_EPF="${VANESSA_EPF:-/home/just8/Autotests/1С-Автоматизация
 TEMPLATE_PARAMS="$PROJECT_DIR/tools/VAParams.template.json"
 VA_PARAMS="$PROJECT_DIR/tools/VAParams.json"
 
-# Генерируем рабочий VAParams.json из шаблона с актуальными путями
-sed -e "s|__PROJECT_DIR__|$PROJECT_DIR|g" \
-    -e "s|__CLIENT_BASE__|$CLIENT_BASE|g" \
-    "$TEMPLATE_PARAMS" > "$VA_PARAMS"
+# Генерируем рабочий VAParams.json из шаблона с актуальными путями и при наличии 1-го аргумента добавляем массив СписокТеговОтбор
+python3 - "$TEMPLATE_PARAMS" "$VA_PARAMS" "$PROJECT_DIR" "$CLIENT_BASE" "$1" << 'EOF'
+import json, sys
 
-# Опциональный фильтр по тегам из 1-го аргумента скрипта (например: ./tools/run_tests.sh "E2E;Smoke")
-TAGS_ARG=""
-if [ -n "$1" ]; then
-  TAGS_ARG=";СписокТеговОтбор=$1"
-fi
+template_path, out_path, project_dir, client_base, tags_raw = sys.argv[1:6]
+
+with open(template_path, "r", encoding="utf-8") as f:
+    raw = f.read().replace("__PROJECT_DIR__", project_dir).replace("__CLIENT_BASE__", client_base)
+
+data = json.loads(raw)
+
+if tags_raw:
+    data["СписокТеговОтбор"] = [t.strip() for t in tags_raw.split(",") if t.strip()]
+
+with open(out_path, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False, indent=2)
+EOF
 
 pkill -f "InfoBase1" 2>/dev/null || true
 rm -rf "$PROJECT_DIR/allure-results/"*
@@ -33,6 +40,6 @@ WEBKIT_DISABLE_COMPOSITING_MODE=1 "$PLATFORM_BIN" ENTERPRISE \
   /TESTMANAGER \
   /DisableStartupDialogs \
   /Execute"$VANESSA_EPF" \
-  /C"StartFeaturePlayer;VAParams=$VA_PARAMS$TAGS_ARG" || true
+  /C"StartFeaturePlayer;VAParams=$VA_PARAMS" || true
 
 pkill -f "InfoBase1" 2>/dev/null || true
