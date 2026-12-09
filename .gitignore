@@ -1,0 +1,13 @@
+# Отчеты и скриншоты
+allure-results/
+allure-report/
+*.png
+
+# Сгенерированный локальный конфиг с личными путями
+tools/VAParams.json
+
+# Временные файлы 1С и ОС
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
