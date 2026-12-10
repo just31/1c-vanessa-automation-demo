@@ -11,3 +11,6 @@ tools/VAParams.json
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Локальные настройки VS Code и MCP
+.vscode/mcp.json
