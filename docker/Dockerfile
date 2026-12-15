@@ -132,16 +132,42 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 # ==============================================================================
 # ШПАРГАЛКА ПО СБОРКЕ И ЗАПУСКУ:
-# 1. Сборка образа:
+#
+# 1. Сборка базового «чистого» образа (без привязки к лицензии):
 #    docker build -t 1c-vanessa-headless:latest -f docker/Dockerfile .
 #
-# 2. Первичная активация комьюнити-лицензии (с фиксированным --hostname) и фиксация в образ:
-#    docker run -it --name 1c-lic-setup --hostname 1c-ci-runner \
-#      -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix \
-#      1c-vanessa-headless:latest /opt/1cv8/x86_64/8.3.27.2342/1cv8
-#    docker commit 1c-lic-setup 1c-vanessa-base:licensed && docker rm 1c-lic-setup
+# 2. Первичная активация комьюнити-лицензии (выполняется один раз) и фиксация в образ:
+#    - --name 1c-lic-setup: временное имя контейнера, чтобы затем сохранить его в образ
+#    - --hostname 1c-ci-runner: фиксированное имя хоста (лицензия 1С привязывается к нему,
+#      поэтому при всех дальнейших запусках нужно указывать точно такой же --hostname)
+#    - --entrypoint /bin/bash: временно обходим entrypoint.sh (который уводит вывод в Xvfb :99),
+#      чтобы окно 1С открылось прямо на экране вашего рабочего стола
+#    - -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix: проброс X-сервера хоста для GUI 1С
+#    - 1c-vanessa-headless:latest /opt/1cv8/x86_64/8.3.27.2342/1cv8:
+#      запуск бинарника клиента 1С внутри контейнера на базе собранного образа.
+#      После получения/активации лицензии закройте окно 1С, и контейнер остановится.
+#    - docker commit ...: сохраняет состояние контейнера вместе с файлом лицензии в новый
+#      готовый тег 1c-vanessa-headless:licensed и удаляет временный контейнер.
+#    - перед запуском нужно разрешить локальные подключения командой xhost +local:docker (и не забыть вернуть xhost -local:docker после завершения)
 #
-# 3. Автономный запуск автотестов в фоне (пробрасывается только папка с тестами):
+#    xhost +local:docker
+#    docker run -it --name 1c-lic-setup --hostname 1c-ci-runner \
+#      --entrypoint /bin/bash \
+#      -e DISPLAY="$DISPLAY" \
+#      -v /tmp/.X11-unix:/tmp/.X11-unix \
+#      1c-vanessa-headless:latest \
+#      -c 'WEBKIT_DISABLE_COMPOSITING_MODE=1 /opt/1cv8/x86_64/8.3.27.2342/1cv8 ENTERPRISE /F"/opt/bases/test_ib" /N"Администратор"'
+#    docker commit 1c-lic-setup 1c-vanessa-headless:licensed && docker rm 1c-lic-setup
+#    xhost -local:docker
+#
+# 3. Автономный запуск автотестов в фоне (Headless через Xvfb :99):
+#    - --rm: автоматически удаляет контейнер после завершения тестов
+#    - --hostname 1c-ci-runner: то же имя хоста, на которое была активирована лицензия
+#    - -v "$PWD:/workspace": монтирует текущую папку проекта с тестами внутрь контейнера
+#    - 1c-vanessa-headless:licensed ./tools/run_tests.sh:
+#      запускает образ с активированной лицензией; entrypoint.sh поднимает Xvfb :99
+#      и openbox, после чего передаёт управление скрипту ./tools/run_tests.sh
+#
 #    docker run --rm --hostname 1c-ci-runner -v "$PWD:/workspace" \
-#      1c-vanessa-base:licensed ./tools/run_tests.sh
+#      1c-vanessa-headless:licensed ./tools/run_tests.sh
 # ==============================================================================
