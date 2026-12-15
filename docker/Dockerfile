@@ -133,12 +133,12 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # ==============================================================================
 # ШПАРГАЛКА ПО СБОРКЕ И ЗАПУСКУ:
 # 1. Сборка образа:
-#    docker build -t 1c-vanessa-base:8.3.27 -f docker/Dockerfile .
+#    docker build -t 1c-vanessa-headless:latest -f docker/Dockerfile .
 #
 # 2. Первичная активация комьюнити-лицензии (с фиксированным --hostname) и фиксация в образ:
 #    docker run -it --name 1c-lic-setup --hostname 1c-ci-runner \
 #      -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix \
-#      1c-vanessa-base:8.3.27 /opt/1cv8/x86_64/8.3.27.2342/1cv8
+#      1c-vanessa-headless:latest /opt/1cv8/x86_64/8.3.27.2342/1cv8
 #    docker commit 1c-lic-setup 1c-vanessa-base:licensed && docker rm 1c-lic-setup
 #
 # 3. Автономный запуск автотестов в фоне (пробрасывается только папка с тестами):
