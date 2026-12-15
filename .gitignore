@@ -13,4 +13,6 @@ tools/VAParams.json
 Thumbs.db
 
 # Локальные настройки VS Code и MCP
+.vscode/mcp.jsondocker/distr/
+docker/distr/
 .vscode/mcp.json
