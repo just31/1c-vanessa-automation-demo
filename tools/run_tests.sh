@@ -1,19 +1,34 @@
 #!/usr/bin/env bash
 set -e
 
-# Автоматически определяем корень репозитория (на уровень выше папки tools/)
+# ==============================================================================
+# Универсальный скрипт консольного запуска автотестов 1С (Vanessa Automation)
+# Работает на локальном ПК, в Jenkins CI/CD и внутри headless Docker-контейнера.
+#
+# Использование:
+#   ./tools/run_tests.sh                — запуск всех тестов
+#   ./tools/run_tests.sh "Smoke"        — запуск тестов с тегом @Smoke
+#   ./tools/run_tests.sh "E2E,Smoke"    — запуск тестов с тегами @E2E и @Smoke
+# ==============================================================================
+
+# 1. Автоматически определяем корень репозитория (на уровень выше папки tools/)
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Переменные окружения с дефолтными значениями для локального ПК (в Jenkins переопределяются через env)
+# 2. Переменные окружения со значениями по умолчанию для локального ПК.
+#    В Jenkins и Docker переопределяются через переменные среды (-e ...):
+#    - MANAGER_USER: пользователь базы Менеджера (для пустой базы в Docker передаём "")
 PLATFORM_BIN="${PLATFORM_BIN:-/opt/1cv8/x86_64/8.3.27.2342/1cv8}"
 MANAGER_BASE="${MANAGER_BASE:-/home/just8/Документы/InfoBase}"
+MANAGER_USER="${MANAGER_USER-Администратор}"
 CLIENT_BASE="${CLIENT_BASE:-/home/just8/Документы/InfoBase1}"
 VANESSA_EPF="${VANESSA_EPF:-/home/just8/Autotests/1С-Автоматизация/Vanessa/vanessa-automation.1.2.043.47/vanessa-automation/vanessa-automation.epf}"
 
 TEMPLATE_PARAMS="$PROJECT_DIR/tools/VAParams.template.json"
 VA_PARAMS="$PROJECT_DIR/tools/VAParams.json"
 
-# Генерируем рабочий VAParams.json из шаблона с актуальными путями и при наличии 1-го аргумента добавляем массив СписокТеговОтбор
+# 3. Генерируем рабочий tools/VAParams.json из шаблона:
+#    - подставляем актуальные пути __PROJECT_DIR__ и __CLIENT_BASE__
+#    - если передан 1-й аргумент (список тегов через запятую), формируем JSON-массив СписокТеговОтбор
 python3 - "$TEMPLATE_PARAMS" "$VA_PARAMS" "$PROJECT_DIR" "$CLIENT_BASE" "$1" << 'EOF'
 import json, sys
 
@@ -31,15 +46,31 @@ with open(out_path, "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, indent=2)
 EOF
 
-pkill -f "InfoBase1" 2>/dev/null || true
+# 4. Предварительная зачистка:
+#    - закрываем возможные зависшие процессы Клиента тестирования (по имени папки CLIENT_BASE)
+#    - удаляем временные файлы активных сеансов (*.cdn) и прошлые результаты Allure
+CLIENT_BASE_NAME="$(basename "$CLIENT_BASE")"
+pkill -f "$CLIENT_BASE_NAME" 2>/dev/null || true
+rm -f "$MANAGER_BASE"/*.cdn "$CLIENT_BASE"/*.cdn 2>/dev/null || true
+mkdir -p "$PROJECT_DIR/allure-results"
 rm -rf "$PROJECT_DIR/allure-results/"*
 
+# 5. Формируем аргумент пользователя Менеджера тестирования (если MANAGER_USER не пустой)
+USER_ARG=()
+if [ -n "$MANAGER_USER" ]; then
+    USER_ARG=(/N"$MANAGER_USER")
+fi
+
+# 6. Запускаем Менеджер тестирования 1С с обработкой Vanessa Automation в режиме StartFeaturePlayer
+#    - WEBKIT_DISABLE_COMPOSITING_MODE=1 предотвращает артефакты рендера в Ubuntu Linux / Xvfb
+#    - || true гарантирует, что скрипт дойдёт до финальной очистки даже при падении отдельных тестов
 WEBKIT_DISABLE_COMPOSITING_MODE=1 "$PLATFORM_BIN" ENTERPRISE \
   /F"$MANAGER_BASE" \
-  /N"Администратор" \
+  "${USER_ARG[@]}" \
   /TESTMANAGER \
   /DisableStartupDialogs \
   /Execute"$VANESSA_EPF" \
   /C"StartFeaturePlayer;VAParams=$VA_PARAMS" || true
 
-pkill -f "InfoBase1" 2>/dev/null || true
+# 7. Финальная зачистка процессов Клиента тестирования после завершения прогона
+pkill -f "$CLIENT_BASE_NAME" 2>/dev/null || true

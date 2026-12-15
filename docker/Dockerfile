@@ -1,8 +1,14 @@
-# Базовый образ Ubuntu 24.04 LTS — стабильная основа для headless-окружения и запуска 1С / OneScript
+# ==============================================================================
+# Автономный Docker-образ для запуска автотестов 1С:Предприятие 8.3 (Headless)
+# Стек: Ubuntu 24.04 LTS + Xvfb + openbox + OneScript 2.2.0 + vanessa-runner 3.0.2
+# ==============================================================================
 FROM ubuntu:24.04
 
-# Отключаем интерактивные запросы apt при установке пакетов, задаём русскую локаль UTF-8
-# и фиксируем виртуальный X-дисплей :99 для работы графического клиента 1С без физического монитора
+# Базовые переменные окружения:
+# - DEBIAN_FRONTEND=noninteractive: отключает интерактивные диалоги apt при сборке
+# - LANG / LC_ALL=ru_RU.UTF-8: русская локаль (обязательна для кириллицы в 1С, Gherkin и Allure)
+# - DISPLAY=:99: виртуальный X-дисплей, на котором Xvfb будет отрисовывать окна 1С
+# - ONESCRIPT_VERSION / ONESCRIPT_HOME: версия и каталог установки движка OneScript
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=ru_RU.UTF-8 \
     LC_ALL=ru_RU.UTF-8 \
@@ -10,40 +16,39 @@ ENV DEBIAN_FRONTEND=noninteractive \
     ONESCRIPT_VERSION=2.2.0 \
     ONESCRIPT_HOME=/opt/onescript
 
-# 1. Устанавливаем системные утилиты, локаль, Xvfb, openbox, ImageMagick и графические/системные библиотеки
+# ------------------------------------------------------------------------------
+# 1. Установка системных зависимостей, Xvfb, openbox, ImageMagick и библиотек 1С
+# ------------------------------------------------------------------------------
+# - locales, fonts-liberation: русская локаль и базовые шрифты для корректного рендера форм
+# - curl, wget, unzip, python3: утилиты загрузки архивов и генерации VAParams.json
+# - iproute2 (/sbin/ip): обязателен — платформа 1С вызывает его при старте для проверки сети
+# - xvfb, openbox, x11-utils: виртуальный монитор (:99) и лёгкий оконный менеджер для модалок 1С
+# - imagemagick (import -window root): снятие скриншотов экрана при ошибках и по тегу @screenshot
+# - libgtk-3-0, libgsf, libglib, libx*, libicu74, libglu1-mesa: системные библиотеки клиента 1С
+# - Временный репозиторий Ubuntu 22.04 (jammy): ставим WebKitGTK 4.0 и libsoup 2.4, с которыми
+#   слинкована платформа 1С 8.3 (в Ubuntu 24.04 по умолчанию идёт несовместимая версия 4.1)
 RUN set -e \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-        locales \
-        ca-certificates \
-        curl \
-        wget \
-        unzip \
-        python3 \
-        iproute2 \
-        xvfb \
-        openbox \
-        x11-utils \
-        imagemagick \
-        libwebkit2gtk-4.1-0 \
-        libgtk-3-0 \
-        libgsf-1-114 \
-        libglib2.0-0 \
-        libfontconfig1 \
-        libfreetype6 \
-        libx11-6 \
-        libxext6 \
-        libxrender1 \
-        libxtst6 \
-        libxi6 \
-        libicu74 \
-        libglu1-mesa \
+        locales ca-certificates curl wget unzip python3 iproute2 \
+        xvfb openbox x11-utils imagemagick \
+        libgtk-3-0 libgsf-1-114 libglib2.0-0 libfontconfig1 libfreetype6 \
+        libx11-6 libxext6 libxrender1 libxtst6 libxi6 libicu74 libglu1-mesa \
         fonts-liberation \
+    && echo "deb http://archive.ubuntu.com/ubuntu jammy main universe" > /etc/apt/sources.list.d/jammy-webkit.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libwebkit2gtk-4.0-37 libjavascriptcoregtk-4.0-18 libsoup2.4-1 \
+    && rm -f /etc/apt/sources.list.d/jammy-webkit.list \
     && locale-gen ru_RU.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 
-# 2. Скачиваем и распаковываем OneScript (Linux x64 zip), настраиваем oscript и opm через wrapper-скрипты
-# (wrapper сохраняет реальный путь к бинарнику, чтобы opm корректно находил ../lib/opm/src/cmd/opm.os)
+# ------------------------------------------------------------------------------
+# 2. Установка OneScript (2.2.0) и пакетного менеджера/раннера vanessa-runner (3.0.2)
+# ------------------------------------------------------------------------------
+# Используем wrapper-скрипты вместо символических ссылок (ln -s), чтобы бинарники
+# oscript и opm запускались из своего реального каталога /opt/onescript и корректно
+# находили относительные пути к внутренним библиотекам (../lib/opm/src/cmd/opm.os)
 RUN set -e \
     && wget -q "https://github.com/EvilBeaver/OneScript/releases/download/v${ONESCRIPT_VERSION}/OneScript-${ONESCRIPT_VERSION}-linux-x64.zip" -O /tmp/onescript.zip \
     && mkdir -p "${ONESCRIPT_HOME}" \
@@ -51,38 +56,92 @@ RUN set -e \
     && rm -f /tmp/onescript.zip \
     && OSCRIPT_BIN="$(find "${ONESCRIPT_HOME}" -type f -name 'oscript' | head -n 1)" \
     && OPM_BIN="$(find "${ONESCRIPT_HOME}" -type f -name 'opm' | head -n 1)" \
-    && test -n "${OSCRIPT_BIN}" \
-    && chmod +x "${OSCRIPT_BIN}" \
+    && test -n "${OSCRIPT_BIN}" && test -n "${OPM_BIN}" \
+    && chmod +x "${OSCRIPT_BIN}" "${OPM_BIN}" \
     && printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "${OSCRIPT_BIN}" > /usr/local/bin/oscript \
-    && chmod +x /usr/local/bin/oscript \
-    && if [ -n "${OPM_BIN}" ]; then \
-           chmod +x "${OPM_BIN}"; \
-           printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "${OPM_BIN}" > /usr/local/bin/opm; \
-           chmod +x /usr/local/bin/opm; \
-       fi
-
-# 3. Устанавливаем vanessa-runner (vrunner) совместимой с OneScript 2.2.0 версии 3.0.2
-RUN set -e \
+    && printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "${OPM_BIN}" > /usr/local/bin/opm \
+    && chmod +x /usr/local/bin/oscript /usr/local/bin/opm \
     && opm install vanessa-runner@3.0.2 \
     && VRUNNER_BIN="$(find /root /opt /usr -type f -name 'vrunner' 2>/dev/null | head -n 1)" \
     && test -n "${VRUNNER_BIN}" \
-    && VRUNNER_DIR="$(dirname "${VRUNNER_BIN}")" \
-    && for cmd in vrunner vanessa-runner vrunner-mcp; do \
-           if [ -f "${VRUNNER_DIR}/${cmd}" ]; then \
-               chmod +x "${VRUNNER_DIR}/${cmd}"; \
-               ln -sf "${VRUNNER_DIR}/${cmd}" "/usr/local/bin/${cmd}"; \
-           fi; \
-       done \
+    && chmod +x "${VRUNNER_BIN}" \
+    && printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "${VRUNNER_BIN}" > /usr/local/bin/vrunner \
+    && chmod +x /usr/local/bin/vrunner \
     && vrunner --version
 
-# 4. Задаём рабочую директорию проекта / репозитория автотестов внутри контейнера
+# ------------------------------------------------------------------------------
+# 3. Автономная установка 1С:Предприятие, Vanessa Automation и разворачивание баз
+# ------------------------------------------------------------------------------
+# Перед сборкой положите в каталог docker/distr/ (добавлен в .gitignore):
+#   1) Инсталлятор платформы 1С для Linux x64 (setup-full-8.3.27.xxxx-x86_64.run)
+#   2) Архив релиза Vanessa Automation (vanessa-automation.x.x.x.zip)
+#   3) Актуальную выгрузку клиентской базы (1cv8.dt) со всеми правами и тестовыми данными
+#
+# Внутри контейнера создаются:
+#   - /opt/vanessa/vanessa-automation.epf: стабильный симлинк на обработку Vanessa
+#     (позволяет не зависеть от номера версии в имени вложенной папки архива)
+#   - /opt/bases/manager_ib: пустая техническая база для Менеджера тестирования (Vanessa)
+#   - /opt/bases/test_ib: клиентская база (Демонстрационное приложение), восстановленная из 1cv8.dt
+# В конце слой /tmp/distr полностью удаляется, чтобы не раздувать размер финального образа
+COPY docker/distr/ /tmp/distr/
+RUN set -e \
+    && mkdir -p /opt/vanessa /opt/bases \
+    && INSTALLER="$(find /tmp/distr -maxdepth 1 -type f -name '*.run' | head -n 1)" \
+    && test -n "${INSTALLER}" \
+    && chmod +x "${INSTALLER}" \
+    && "${INSTALLER}" --mode unattended --enable-components server,client_full,ru \
+    && for archive in /tmp/distr/vanessa*.zip; do \
+           [ -e "${archive}" ] && unzip -q "${archive}" -d /opt/vanessa; \
+       done \
+    && VA_EPF="$(find /opt/vanessa -type f -name 'vanessa-automation.epf' | head -n 1)" \
+    && [ -n "${VA_EPF}" ] && ln -sf "${VA_EPF}" /opt/vanessa/vanessa-automation.epf \
+    && BIN_1C="$(find /opt/1cv8 -type f -name '1cv8' | head -n 1)" \
+    && test -n "${BIN_1C}" \
+    && xvfb-run -a "${BIN_1C}" CREATEINFOBASE File="/opt/bases/manager_ib" \
+    && if [ -f /tmp/distr/1cv8.dt ]; then \
+           xvfb-run -a "${BIN_1C}" CREATEINFOBASE File="/opt/bases/test_ib" /RestoreIB "/tmp/distr/1cv8.dt"; \
+       fi \
+    && rm -rf /tmp/distr
+
+# ------------------------------------------------------------------------------
+# 4. Переменные окружения для автоматического запуска тестов внутри контейнера
+# ------------------------------------------------------------------------------
+# Скрипт tools/run_tests.sh при старте внутри Docker автоматически подхватывает эти
+# пути вместо локальных дефолтов и подставляет их в VAParams.json:
+# - PLATFORM_BIN: путь к установленному в образе толстому клиенту 1cv8
+# - MANAGER_BASE: путь к пустой базе Менеджера тестирования (/opt/bases/manager_ib)
+# - MANAGER_USER: пустое значение (в пустой manager_ib нет списка пользователей)
+# - CLIENT_BASE: путь к восстановленной клиентской базе (/opt/bases/test_ib)
+# - VANESSA_EPF: стабильный симлинк на обработку Vanessa Automation
+ENV PLATFORM_BIN="/opt/1cv8/x86_64/8.3.27.2342/1cv8" \
+    MANAGER_BASE="/opt/bases/manager_ib" \
+    MANAGER_USER="" \
+    CLIENT_BASE="/opt/bases/test_ib" \
+    VANESSA_EPF="/opt/vanessa/vanessa-automation.epf"
+
+# ------------------------------------------------------------------------------
+# 5. Рабочая директория проекта и точка входа (запуск Xvfb + openbox)
+# ------------------------------------------------------------------------------
+# При запуске контейнера сюда монтируется корень репозитория с тестами: -v "$PWD:/workspace"
 WORKDIR /workspace
 
-# 5. Копируем entrypoint.sh, который поднимет Xvfb, openbox и запустит переданную команду (например, vrunner)
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
-# Сборка образа:
-# docker build -t 1c-vanessa-headless:latest -f docker/Dockerfile .
+# ==============================================================================
+# ШПАРГАЛКА ПО СБОРКЕ И ЗАПУСКУ:
+# 1. Сборка образа:
+#    docker build -t 1c-vanessa-base:8.3.27 -f docker/Dockerfile .
+#
+# 2. Первичная активация комьюнити-лицензии (с фиксированным --hostname) и фиксация в образ:
+#    docker run -it --name 1c-lic-setup --hostname 1c-ci-runner \
+#      -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix \
+#      1c-vanessa-base:8.3.27 /opt/1cv8/x86_64/8.3.27.2342/1cv8
+#    docker commit 1c-lic-setup 1c-vanessa-base:licensed && docker rm 1c-lic-setup
+#
+# 3. Автономный запуск автотестов в фоне (пробрасывается только папка с тестами):
+#    docker run --rm --hostname 1c-ci-runner -v "$PWD:/workspace" \
+#      1c-vanessa-base:licensed ./tools/run_tests.sh
+# ==============================================================================
