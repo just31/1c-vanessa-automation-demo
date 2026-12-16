@@ -89,3 +89,28 @@ WEBKIT_DISABLE_COMPOSITING_MODE=1 "$PLATFORM_BIN" ENTERPRISE \
 
 # 7. Финальная зачистка процессов Клиента тестирования после завершения прогона
 pkill -f "$CLIENT_BASE_NAME" 2>/dev/null || true
+
+# 8. Проверка фактических статусов из Allure и возврат честного Exit Code для CI/CD и YouGile
+python3 - "$PROJECT_DIR/allure-results" << 'EOF'
+import glob, json, os, sys
+
+results_dir = sys.argv[1]
+files = glob.glob(os.path.join(results_dir, "*-result.json"))
+
+if not files:
+    print("ERROR: Файлы результатов Allure не найдены — прогон тестов не состоялся!")
+    sys.exit(1)
+
+counts = {"passed": 0, "failed": 0, "broken": 0, "skipped": 0}
+for path in files:
+    with open(path, "r", encoding="utf-8") as f:
+        status = json.load(f).get("status", "broken")
+        counts[status] = counts.get(status, 0) + 1
+
+total = sum(counts.values())
+print(f"Allure Summary: total={total}, passed={counts['passed']}, failed={counts['failed']}, broken={counts['broken']}, skipped={counts['skipped']}")
+
+if counts["failed"] > 0 or counts["broken"] > 0:
+    sys.exit(1)
+EOF
+

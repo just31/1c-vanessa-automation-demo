@@ -3,11 +3,13 @@
 Проект автоматизированного функционального и сквозного (E2E) тестирования конфигурации **«1С:Предприятие 8.3 (Демонстрационное приложение)»** с использованием BDD-фреймворка **Vanessa Automation**, модульной архитектуры `@ExportScenarios`, генерацией отчётов **Allure**, CI/CD в **Jenkins** и AI-assisted разработкой через **MCP-сервер**.
 
 ## Стек технологий
-* **Платформа:** 1С:Предприятие 8.3 (Толстый клиент `1cv8`, режим `/TESTMANAGER`)
-* **Фреймворк:** Vanessa Automation (BDD / TurboGherkin)
-* **CI/CD и отчётность:** Jenkins (`Jenkinsfile`), Allure Report (`allure-results`, скриншоты через `ImageMagick`)
-* **AI-инструменты и протоколы:** GitHub Copilot (Agent Mode), встроенный MCP-сервер Vanessa Automation (`client_mcp` / `AddIn.WebTransport.mcp`), проектные инструкции `.github/copilot-instructions.md` (стандарты BSL, OneScript, SQL, YAxUnit и сверок данных)
 * **ОС и инструменты:** Ubuntu Linux, Bash, VS Code (`Cucumber Gherkin Full Support`, `Language 1C BSL`)
+* **Платформа и БД:** 1С:Предприятие 8.3 (Толстый клиент, режим `/TESTMANAGER` + Клиент тестирования)
+* **Фреймворк тестирования:** Vanessa Automation (BDD / TurboGherkin, `@ExportScenarios`)
+* **Контейнеризация и Headless:** Docker (`Ubuntu 24.04`, `Xvfb :99`, `openbox`, `ImageMagick`, `OneScript 2.2.0`, `vanessa-runner 3.0.2`)
+* **CI/CD и отчётность:** Jenkins (`Declarative Pipeline`), Allure Report (`--single-file`, скриншоты ошибок)
+* **AI-assisted разработка:** VS Code + GitHub Copilot + MCP-сервер Vanessa Automation, встроенный MCP-сервер Vanessa Automation (`client_mcp` / `AddIn.WebTransport.mcp`), проектные инструкции `.github/copilot-instructions.md` (стандарты BSL, OneScript, SQL, YAxUnit и сверок данных)
+
 
 ## Демонстрация работы CI/CD (Видео)
 
@@ -69,22 +71,19 @@ Project/
 2. **Инспекция живой базы по MCP:** в базу Менеджера тестирования установлено расширение `client_mcp` (`AddIn.WebTransport.mcp`), поднимающее локальный HTTP-сервер (`http://127.0.0.1:9874/mcp`). Локальный конфиг `.vscode/mcp.json` исключён из версионирования через `.gitignore`.
 3. **Рабочий пайплайн генерации теста:** при открытых сеансах Менеджера тестирования и Клиента тестирования 1С агент анализирует элементы активной формы (`get_form_analysis`), проверяет отсутствие дублей в `libraries/`, формирует экспортные шаги и бизнес-сценарий в `features/`, после чего валидирует его через запуск в Ванессе (`run_scenario`).
 
-## Запуск тестов
+## Варианты запуска тестов
 
-### 1. Полный прогон всех сценариев и просмотр отчёта
-```bash
-./tools/run_tests.sh && allure serve allure-results
-```
-
-### 2. Выборочный запуск по тегам
-В файле `tools/VAParams.json` задайте массив нужных тегов (без символа `@`):
-```json
-"СписокТеговОтбор": ["E2E", "Smoke"]
-```
-Либо передайте тег напрямую через командную строку в параметре `/C`:
-```bash
-/C"StartFeaturePlayer;VAParams=\$VA_PARAMS;СписокТеговОтбор=Negative"
-```
+1. **Локальный запуск (Ubuntu Linux):**
+   ```bash
+   ./tools/run_tests.sh          # все сценарии
+   ./tools/run_tests.sh "Smoke"  # фильтрация по тегу (или списку "E2E,Smoke")
+   ```
+2. **Автономный запуск в Docker (Headless Xvfb):**
+   ```bash
+   docker run --rm --hostname 1c-ci-runner -v "\$PWD:/workspace" \
+     1c-vanessa-headless:licensed ./tools/run_tests.sh
+   ```
+   Подробная инструкция по сборке образа, активации лицензии и восстановлению эталонной базы `.dt` описана в [DOCKER_SETUP.md](docker/DOCKER_SETUP.md).
 
 ### 3. Генерация автономного HTML-отчёта (для артефактов CI/CD)
 ```bash
