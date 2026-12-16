@@ -87,19 +87,35 @@ COPY docker/distr/ /tmp/distr/
 RUN set -e \
     && mkdir -p /opt/vanessa /opt/bases \
     && INSTALLER="$(find /tmp/distr -maxdepth 1 -type f -name '*.run' | head -n 1)" \
+    && echo "[DEBUG] INSTALLER=${INSTALLER:-NOT_FOUND}" \
     && test -n "${INSTALLER}" \
     && chmod +x "${INSTALLER}" \
     && "${INSTALLER}" --mode unattended --enable-components server,client_full,ru \
-    && for archive in /tmp/distr/vanessa*.zip; do \
-           [ -e "${archive}" ] && unzip -q "${archive}" -d /opt/vanessa; \
-       done \
+    && VANESSA_ARCHIVE="$(find /tmp/distr -maxdepth 1 -type f -name 'vanessa*.zip' | head -n 1)" \
+    && echo "[DEBUG] VANESSA_ARCHIVE=${VANESSA_ARCHIVE:-NOT_FOUND}" \
+    && test -n "${VANESSA_ARCHIVE}" \
+    && python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "${VANESSA_ARCHIVE}" /opt/vanessa \
     && VA_EPF="$(find /opt/vanessa -type f -name 'vanessa-automation.epf' | head -n 1)" \
-    && [ -n "${VA_EPF}" ] && ln -sf "${VA_EPF}" /opt/vanessa/vanessa-automation.epf \
+    && echo "[DEBUG] VA_EPF=${VA_EPF:-NOT_FOUND}" \
+    && test -n "${VA_EPF}" \
+    && ln -sf "${VA_EPF}" /opt/vanessa/vanessa-automation.epf \
+    && echo "[DEBUG] VA_LINK -> $(readlink -f /opt/vanessa/vanessa-automation.epf)" \
     && BIN_1C="$(find /opt/1cv8 -type f -name '1cv8' | head -n 1)" \
+    && echo "[DEBUG] BIN_1C=${BIN_1C:-NOT_FOUND}" \
     && test -n "${BIN_1C}" \
+    && PLATFORM_LIBSTDCXX="$(ldconfig -p | awk '$1 == "libstdc++.so.6" { print $NF; exit }')" \
+    && echo "[DEBUG] PLATFORM_LIBSTDCXX=${PLATFORM_LIBSTDCXX:-NOT_FOUND}" \
+    && test -n "${PLATFORM_LIBSTDCXX}" \
+    && ln -sf "${PLATFORM_LIBSTDCXX}" "$(dirname "${BIN_1C}")/libstdc++.so.6" \
+    && echo "[DEBUG] Creating /opt/bases/manager_ib..." \
     && xvfb-run -a "${BIN_1C}" CREATEINFOBASE File="/opt/bases/manager_ib" \
+    && ls -la /opt/bases/manager_ib \
     && if [ -f /tmp/distr/1cv8.dt ]; then \
+           echo "[DEBUG] Restoring /opt/bases/test_ib from /tmp/distr/1cv8.dt..."; \
            xvfb-run -a "${BIN_1C}" CREATEINFOBASE File="/opt/bases/test_ib" /RestoreIB "/tmp/distr/1cv8.dt"; \
+           ls -la /opt/bases/test_ib; \
+       else \
+           echo "[DEBUG] /tmp/distr/1cv8.dt not found, skipping test_ib restore"; \
        fi \
     && rm -rf /tmp/distr
 
