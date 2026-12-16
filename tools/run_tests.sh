@@ -18,7 +18,15 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # 2. Переменные окружения со значениями по умолчанию для локального ПК.
 #    В Jenkins и Docker переопределяются через переменные среды (-e ...):
 #    - MANAGER_USER: пользователь базы Менеджера (для пустой базы в Docker передаём "")
-PLATFORM_BIN="${PLATFORM_BIN:-/opt/1cv8/x86_64/8.3.27.2342/1cv8}"
+PLATFORM_BIN="${PLATFORM_BIN:-}"
+if [ -z "$PLATFORM_BIN" ]; then
+    PLATFORM_BIN="$(find /opt/1cv8/x86_64 -mindepth 2 -maxdepth 2 -type f -name '1cv8' -print 2>/dev/null | sort -V | tail -n 1)"
+fi
+if [ -z "$PLATFORM_BIN" ] || [ ! -x "$PLATFORM_BIN" ]; then
+    echo "ERROR: Не найден исполняемый файл платформы 1С. Укажите его через PLATFORM_BIN." >&2
+    exit 1
+fi
+export PLATFORM_BIN
 MANAGER_BASE="${MANAGER_BASE:-/home/just8/Документы/InfoBase}"
 MANAGER_USER="${MANAGER_USER-Администратор}"
 CLIENT_BASE="${CLIENT_BASE:-/home/just8/Документы/InfoBase1}"
@@ -31,7 +39,7 @@ VA_PARAMS="$PROJECT_DIR/tools/VAParams.json"
 #    - подставляем актуальные пути __PROJECT_DIR__ и __CLIENT_BASE__
 #    - если передан 1-й аргумент (список тегов через запятую), формируем JSON-массив СписокТеговОтбор
 python3 - "$TEMPLATE_PARAMS" "$VA_PARAMS" "$PROJECT_DIR" "$CLIENT_BASE" "$1" << 'EOF'
-import json, sys
+import json, os, sys
 
 template_path, out_path, project_dir, client_base, tags_raw = sys.argv[1:6]
 
@@ -39,6 +47,12 @@ with open(template_path, "r", encoding="utf-8") as f:
     raw = f.read().replace("__PROJECT_DIR__", project_dir).replace("__CLIENT_BASE__", client_base)
 
 data = json.loads(raw)
+
+platform_bin = os.environ.get("PLATFORM_BIN")
+if platform_bin and os.path.isfile(platform_bin):
+    data["ВерсияПлатформы"] = os.path.basename(
+        os.path.dirname(os.path.realpath(platform_bin))
+    )
 
 if tags_raw:
     data["СписокТеговОтбор"] = [t.strip() for t in tags_raw.split(",") if t.strip()]

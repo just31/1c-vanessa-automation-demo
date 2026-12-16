@@ -73,7 +73,7 @@ RUN set -e \
 # 3. Автономная установка 1С:Предприятие, Vanessa Automation и разворачивание баз
 # ------------------------------------------------------------------------------
 # Перед сборкой положите в каталог docker/distr/ (добавлен в .gitignore):
-#   1) Инсталлятор платформы 1С для Linux x64 (setup-full-8.3.27.xxxx-x86_64.run)
+#   1) Инсталлятор платформы 1С для Linux x64 (setup-full-<version>-x86_64.run)
 #   2) Архив релиза Vanessa Automation (vanessa-automation.x.x.x.zip)
 #   3) Актуальную выгрузку клиентской базы (1cv8.dt) со всеми правами и тестовыми данными
 #
@@ -81,7 +81,7 @@ RUN set -e \
 #   - /opt/vanessa/vanessa-automation/vanessa-automation.epf: обработка Vanessa
 #     в исходной папке архива, рядом с которой находятся необходимые ресурсы
 #   - /opt/bases/manager_ib: пустая техническая база для Менеджера тестирования (Vanessa)
-#   - /opt/bases/test_ib: клиентская база (Демонстрационное приложение), восстановленная из 1cv8.dt
+#   - /opt/bases/test_ib: пустая база, восстанавливаемая из 1cv8.dt после активации лицензии
 # В конце слой /tmp/distr полностью удаляется, чтобы не раздувать размер финального образа
 COPY docker/distr/ /tmp/distr/
 RUN set -e \
@@ -101,6 +101,11 @@ RUN set -e \
     && BIN_1C="$(find /opt/1cv8 -type f -name '1cv8' | head -n 1)" \
     && echo "[DEBUG] BIN_1C=${BIN_1C:-NOT_FOUND}" \
     && test -n "${BIN_1C}" \
+    && RELEASE_DIR="$(dirname "${BIN_1C}")" \
+    && ln -sfn "${RELEASE_DIR}" /opt/1cv8/current \
+    && mkdir -p /opt/1cv8/conf "${RELEASE_DIR}/conf" \
+    && printf '\nDisableUnsafeActionProtection=.*\n' >> /opt/1cv8/conf/conf.cfg \
+    && printf '\nDisableUnsafeActionProtection=.*\n' >> "${RELEASE_DIR}/conf/conf.cfg" \
     && PLATFORM_LIBSTDCXX="$(ldconfig -p | awk '$1 == "libstdc++.so.6" { print $NF; exit }')" \
     && echo "[DEBUG] PLATFORM_LIBSTDCXX=${PLATFORM_LIBSTDCXX:-NOT_FOUND}" \
     && test -n "${PLATFORM_LIBSTDCXX}" \
@@ -108,13 +113,10 @@ RUN set -e \
     && echo "[DEBUG] Creating /opt/bases/manager_ib..." \
     && xvfb-run -a "${BIN_1C}" CREATEINFOBASE File="/opt/bases/manager_ib" \
     && ls -la /opt/bases/manager_ib \
-    && if [ -f /tmp/distr/1cv8.dt ]; then \
-           echo "[DEBUG] Restoring /opt/bases/test_ib from /tmp/distr/1cv8.dt..."; \
-           xvfb-run -a "${BIN_1C}" CREATEINFOBASE File="/opt/bases/test_ib" /RestoreIB "/tmp/distr/1cv8.dt"; \
-           ls -la /opt/bases/test_ib; \
-       else \
-           echo "[DEBUG] /tmp/distr/1cv8.dt not found, skipping test_ib restore"; \
-       fi \
+    && test -f /tmp/distr/1cv8.dt \
+    && echo "[DEBUG] Creating /opt/bases/test_ib..." \
+    && xvfb-run -a "${BIN_1C}" CREATEINFOBASE File="/opt/bases/test_ib" \
+    && ls -la /opt/bases/test_ib \
     && rm -rf /tmp/distr
 
 # ------------------------------------------------------------------------------
@@ -125,9 +127,9 @@ RUN set -e \
 # - PLATFORM_BIN: путь к установленному в образе толстому клиенту 1cv8
 # - MANAGER_BASE: путь к пустой базе Менеджера тестирования (/opt/bases/manager_ib)
 # - MANAGER_USER: пустое значение (в пустой manager_ib нет списка пользователей)
-# - CLIENT_BASE: путь к восстановленной клиентской базе (/opt/bases/test_ib)
+# - CLIENT_BASE: путь к клиентской базе (/opt/bases/test_ib; восстановить после активации лицензии)
 # - VANESSA_EPF: обработка Vanessa в исходной папке рядом с зависимыми ресурсами
-ENV PLATFORM_BIN="/opt/1cv8/x86_64/8.3.27.2342/1cv8" \
+ENV PLATFORM_BIN="/opt/1cv8/current/1cv8" \
     MANAGER_BASE="/opt/bases/manager_ib" \
     MANAGER_USER="" \
     CLIENT_BASE="/opt/bases/test_ib" \
@@ -157,7 +159,7 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 #    - --entrypoint /bin/bash: временно обходим entrypoint.sh (который уводит вывод в Xvfb :99),
 #      чтобы окно 1С открылось прямо на экране вашего рабочего стола
 #    - -e DISPLAY=$DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix: проброс X-сервера хоста для GUI 1С
-#    - 1c-vanessa-headless:latest /opt/1cv8/x86_64/8.3.27.2342/1cv8:
+#    - 1c-vanessa-headless:latest /opt/1cv8/current/1cv8:
 #      запуск бинарника клиента 1С внутри контейнера на базе собранного образа.
 #      После получения/активации лицензии закройте окно 1С, и контейнер остановится.
 #    - docker commit ...: сохраняет состояние контейнера вместе с файлом лицензии в новый
@@ -170,7 +172,7 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 #      -e DISPLAY="$DISPLAY" \
 #      -v /tmp/.X11-unix:/tmp/.X11-unix \
 #      1c-vanessa-headless:latest \
-#      -c 'WEBKIT_DISABLE_COMPOSITING_MODE=1 /opt/1cv8/x86_64/8.3.27.2342/1cv8 ENTERPRISE /F"/opt/bases/test_ib" /N"Администратор"'
+#      -c 'WEBKIT_DISABLE_COMPOSITING_MODE=1 /opt/1cv8/current/1cv8 ENTERPRISE /F"/opt/bases/manager_ib"'
 #    docker commit \
 #      --change 'ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]' \
 #      --change 'CMD []' \
@@ -178,6 +180,19 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 #      1c-lic-setup 1c-vanessa-headless:licensed \
 #      && docker rm 1c-lic-setup
 #    xhost -local:docker
+#
+#    Восстановление тестовой базы после активации лицензии:
+#    docker run --name 1c-db-setup --hostname 1c-ci-runner \
+#      --entrypoint /bin/bash \
+#      -v "$PWD/docker/distr/1cv8.dt:/tmp/1cv8.dt:ro" \
+#      1c-vanessa-headless:licensed \
+#      -c 'xvfb-run -a /opt/1cv8/current/1cv8 DESIGNER /F/opt/bases/test_ib /RestoreIB /tmp/1cv8.dt'
+#    docker commit \
+#      --change 'ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]' \
+#      --change 'CMD []' \
+#      --change 'ENV DISPLAY=:99' \
+#      1c-db-setup 1c-vanessa-headless:licensed \
+#      && docker rm 1c-db-setup
 #
 # 3. Автономный запуск автотестов в фоне (Headless через Xvfb :99):
 #    - --rm: автоматически удаляет контейнер после завершения тестов
