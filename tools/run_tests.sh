@@ -38,6 +38,7 @@ VA_PARAMS="$PROJECT_DIR/tools/VAParams.json"
 # 3. Генерируем рабочий tools/VAParams.json из шаблона:
 #    - подставляем актуальные пути __PROJECT_DIR__ и __CLIENT_BASE__
 #    - если передан 1-й аргумент (список тегов через запятую), формируем JSON-массив СписокТеговОтбор
+#    - Определяем динамически версию платформы из бинарника и подставляем её в `VAParams.json` (шаблон `VAParams.template.json` больше не хранит версию).
 python3 - "$TEMPLATE_PARAMS" "$VA_PARAMS" "$PROJECT_DIR" "$CLIENT_BASE" "$1" << 'EOF'
 import json, os, sys
 
