@@ -30,7 +30,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN set -e \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-        locales ca-certificates curl wget unzip python3 iproute2 \
+        locales ca-certificates curl wget unzip python3 iproute2 iputils-ping \
         xvfb openbox x11-utils imagemagick \
         libgtk-3-0 libgsf-1-114 libglib2.0-0 libfontconfig1 libfreetype6 \
         libx11-6 libxext6 libxrender1 libxtst6 libxi6 libicu74 libglu1-mesa \
