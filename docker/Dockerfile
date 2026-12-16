@@ -78,8 +78,8 @@ RUN set -e \
 #   3) Актуальную выгрузку клиентской базы (1cv8.dt) со всеми правами и тестовыми данными
 #
 # Внутри контейнера создаются:
-#   - /opt/vanessa/vanessa-automation.epf: стабильный симлинк на обработку Vanessa
-#     (позволяет не зависеть от номера версии в имени вложенной папки архива)
+#   - /opt/vanessa/vanessa-automation/vanessa-automation.epf: обработка Vanessa
+#     в исходной папке архива, рядом с которой находятся необходимые ресурсы
 #   - /opt/bases/manager_ib: пустая техническая база для Менеджера тестирования (Vanessa)
 #   - /opt/bases/test_ib: клиентская база (Демонстрационное приложение), восстановленная из 1cv8.dt
 # В конце слой /tmp/distr полностью удаляется, чтобы не раздувать размер финального образа
@@ -98,8 +98,6 @@ RUN set -e \
     && VA_EPF="$(find /opt/vanessa -type f -name 'vanessa-automation.epf' | head -n 1)" \
     && echo "[DEBUG] VA_EPF=${VA_EPF:-NOT_FOUND}" \
     && test -n "${VA_EPF}" \
-    && ln -sf "${VA_EPF}" /opt/vanessa/vanessa-automation.epf \
-    && echo "[DEBUG] VA_LINK -> $(readlink -f /opt/vanessa/vanessa-automation.epf)" \
     && BIN_1C="$(find /opt/1cv8 -type f -name '1cv8' | head -n 1)" \
     && echo "[DEBUG] BIN_1C=${BIN_1C:-NOT_FOUND}" \
     && test -n "${BIN_1C}" \
@@ -128,12 +126,12 @@ RUN set -e \
 # - MANAGER_BASE: путь к пустой базе Менеджера тестирования (/opt/bases/manager_ib)
 # - MANAGER_USER: пустое значение (в пустой manager_ib нет списка пользователей)
 # - CLIENT_BASE: путь к восстановленной клиентской базе (/opt/bases/test_ib)
-# - VANESSA_EPF: стабильный симлинк на обработку Vanessa Automation
+# - VANESSA_EPF: обработка Vanessa в исходной папке рядом с зависимыми ресурсами
 ENV PLATFORM_BIN="/opt/1cv8/x86_64/8.3.27.2342/1cv8" \
     MANAGER_BASE="/opt/bases/manager_ib" \
     MANAGER_USER="" \
     CLIENT_BASE="/opt/bases/test_ib" \
-    VANESSA_EPF="/opt/vanessa/vanessa-automation.epf"
+    VANESSA_EPF="/opt/vanessa/vanessa-automation/vanessa-automation.epf"
 
 # ------------------------------------------------------------------------------
 # 5. Рабочая директория проекта и точка входа (запуск Xvfb + openbox)
@@ -173,7 +171,12 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 #      -v /tmp/.X11-unix:/tmp/.X11-unix \
 #      1c-vanessa-headless:latest \
 #      -c 'WEBKIT_DISABLE_COMPOSITING_MODE=1 /opt/1cv8/x86_64/8.3.27.2342/1cv8 ENTERPRISE /F"/opt/bases/test_ib" /N"Администратор"'
-#    docker commit 1c-lic-setup 1c-vanessa-headless:licensed && docker rm 1c-lic-setup
+#    docker commit \
+#      --change 'ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]' \
+#      --change 'CMD []' \
+#      --change 'ENV DISPLAY=:99' \
+#      1c-lic-setup 1c-vanessa-headless:licensed \
+#      && docker rm 1c-lic-setup
 #    xhost -local:docker
 #
 # 3. Автономный запуск автотестов в фоне (Headless через Xvfb :99):
