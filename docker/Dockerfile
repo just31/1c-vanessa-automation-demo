@@ -202,6 +202,5 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 #      запускает образ с активированной лицензией; entrypoint.sh поднимает Xvfb :99
 #      и openbox, после чего передаёт управление скрипту ./tools/run_tests.sh
 #
-#    docker run --rm --hostname 1c-ci-runner -v "$PWD:/workspace" \
-#      1c-vanessa-headless:licensed ./tools/run_tests.sh
+#    docker run --rm --hostname 1c-ci-runner -v "$PWD:/workspace" 1c-vanessa-headless:licensed ./tools/run_tests.sh
 # ==============================================================================
