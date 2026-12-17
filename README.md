@@ -13,7 +13,7 @@
 ## Демонстрация работы CI/CD (Видео)
 Запись полного цикла запуска автотестов из **Jenkins Pipeline** в двух режимах (**Docker Headless** и **Host**) с формированием интерактивного отчёта **Allure**:
 
-* 👉 **[Смотреть видео-демо запуска в Jenkins (Docker & Host) и отчёта Allure (Google Диск)](https://drive.google.com/file/d/1wQg0q0inEByLh2IXOFHJfOoHnHo-iYMr/view?usp=drive_link)**
+* 👉 **[Смотреть видео-демо запуска в Jenkins (Docker & Host) и отчёта Allure (Google Диск)](https://drive.google.com/file/d/1ITMAftebCPcsfATUk9xVxxD5BvMjvKPm/view?usp=drive_link)**
 
 **Что показано на записи:**
 1. **Запуск в режиме `DOCKER` (Headless `Xvfb :99`):** выбор параметров `RUN_MODE=DOCKER` и `RUN_TAGS=ALL`, полностью фоновый прогон всех 4 сценариев без всплывающих окон на рабочем столе и проверка лога консоли (`Allure Summary: total=4, passed=4, failed=0, broken=0`).
