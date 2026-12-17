@@ -10,17 +10,15 @@
 * **CI/CD и отчётность:** Jenkins (`Declarative Pipeline`), Allure Report (`--single-file`, скриншоты ошибок)
 * **AI-assisted разработка:** VS Code + GitHub Copilot + MCP-сервер Vanessa Automation, встроенный MCP-сервер Vanessa Automation (`client_mcp` / `AddIn.WebTransport.mcp`), проектные инструкции `.github/copilot-instructions.md` (стандарты BSL, OneScript, SQL, YAxUnit и сверок данных)
 
-
 ## Демонстрация работы CI/CD (Видео)
+Запись полного цикла запуска автотестов из **Jenkins Pipeline** в двух режимах (**Docker Headless** и **Host**) с формированием интерактивного отчёта **Allure**:
 
-Короткая запись запуска автотестов из **Jenkins Pipeline** с выбором тегов, прогоном сценариев в **1С:Предприятие 8.3 (Vanessa Automation)** и формированием отчёта **Allure** со скриншотами:
+* 👉 **[Смотреть видео-демо запуска в Jenkins (Docker & Host) и отчёта Allure (Google Диск)](https://drive.google.com/file/d/1wQg0q0inEByLh2IXOFHJfOoHnHo-iYMr/view?usp=drive_link)**
 
-* **[Смотреть видео-демо запуска в Jenkins и отчёта Allure (Google Диск)](https://drive.google.com/file/d/1wQg0q0inEByLh2IXOFHJfOoHnHo-iYMr/view?usp=sharing)**
-
-Что показано на записи:
-1. Запуск параметризованной сборки (`Build with Parameters`) в Jenkins с выбором набора тегов.
-2. Автоматический старт Менеджера тестирования и Клиента тестирования 1С, выполнение сквозного (`@E2E`) и негативного (`@Negative`) сценариев.
-3. Публикация интерактивного отчёта **Allure** в сборке Jenkins со вложенными шагами `@ExportScenarios` и скриншотами ошибок.
+**Что показано на записи:**
+1. **Запуск в режиме `DOCKER` (Headless `Xvfb :99`):** выбор параметров `RUN_MODE=DOCKER` и `RUN_TAGS=ALL`, полностью фоновый прогон всех 4 сценариев без всплывающих окон на рабочем столе и проверка лога консоли (`Allure Summary: total=4, passed=4, failed=0, broken=0`).
+2. **Запуск в режиме `HOST`:** демонстрация живого взаимодействия Менеджера тестирования и Клиента тестирования 1С на экране Ubuntu при выполнении `@E2E` и `@Smoke` сценариев.
+3. **Отчётность Allure в Jenkins:** публикация интерактивного отчёта со вложенными шагами `@ExportScenarios`, вложениями и скриншотами ошибок.
 
 ## Структура проекта
 
@@ -80,7 +78,7 @@ Project/
    ```
 2. **Автономный запуск в Docker (Headless Xvfb):**
    ```bash
-   docker run --rm --hostname 1c-ci-runner -v "\$PWD:/workspace" \
+   docker run --rm --hostname 1c-ci-runner -v "$PWD:/workspace" \
      1c-vanessa-headless:licensed ./tools/run_tests.sh
    ```
    Подробная инструкция по сборке образа, активации лицензии и восстановлению эталонной базы `.dt` описана в [DOCKER_SETUP.md](docker/DOCKER_SETUP.md).
@@ -89,3 +87,11 @@ Project/
 ```bash
 allure generate allure-results --clean --single-file -o allure-report
 ```
+## Запуск автотестов через CI/CD (Jenkins Pipeline)
+Конфигурация конвейера описана как код в файле [Jenkinsfile](Jenkinsfile) и поддерживает запуск тестов через **Build with Parameters** в **двух режимах** (`RUN_MODE`):
+
+* **`DOCKER` (режим по умолчанию):** полностью автономный фоновый прогон внутри headless-контейнера `1c-vanessa-headless:licensed` (`Xvfb :99` + `openbox`) без всплывающих окон на рабочем столе и с автоматической изоляцией базы (`--rm`).
+* **`HOST` (локальный режим):** запуск напрямую на хосте с визуальным отображением окон Менеджера тестирования и Клиента 1С на экране Ubuntu.
+
+Также перед запуском доступен выбор набора сценариев (`RUN_TAGS`: `ALL`, `Smoke`, `E2E`, `Regression`, `Negative`, `E2E,Smoke`). После завершения прогона пайплайн автоматически корректирует права на папку `allure-results` без `sudo`, проверяет фактические статусы тестов по результатам Allure и публикует интерактивный отчёт в карточке сборки Jenkins.
+
