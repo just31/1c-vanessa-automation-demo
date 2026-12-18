@@ -8,7 +8,7 @@
 * **Фреймворк тестирования:** Vanessa Automation (BDD / TurboGherkin, `@ExportScenarios`)
 * **Контейнеризация и Headless:** Docker (`Ubuntu 24.04`, `Xvfb :99`, `openbox`, `ImageMagick`, `OneScript 2.2.0`, `vanessa-runner 3.0.2`)
 * **CI/CD и отчётность:** Jenkins (`Declarative Pipeline`), Allure Report (`--single-file`, скриншоты ошибок)
-* **AI-assisted разработка:** VS Code + GitHub Copilot + MCP-сервер Vanessa Automation, встроенный MCP-сервер Vanessa Automation (`client_mcp` / `AddIn.WebTransport.mcp`), проектные инструкции `.github/copilot-instructions.md` (стандарты BSL, OneScript, SQL, YAxUnit и сверок данных)
+* **AI-assisted разработка:** VS Code + GitHub Copilot + встроенный MCP-сервер Vanessa Automation (`client_mcp` / `AddIn.WebTransport.mcp`), проектные инструкции `.github/copilot-instructions.md` (стандарты BSL, OneScript, SQL, YAxUnit, сверок данных и защиты от `False Positive`)
 
 ## Демонстрация работы CI/CD (Видео)
 Запись полного цикла запуска автотестов из **Jenkins Pipeline** в двух режимах (**Docker Headless** и **Host**) с формированием интерактивного отчёта **Allure**:
@@ -16,7 +16,7 @@
 * 👉 **[Смотреть видео-демо запуска в Jenkins (Docker & Host) и отчёта Allure (Google Диск)](https://drive.google.com/file/d/1ITMAftebCPcsfATUk9xVxxD5BvMjvKPm/view?usp=drive_link)**
 
 **Что показано на записи:**
-1. **Запуск в режиме `DOCKER` (Headless `Xvfb :99`):** выбор параметров `RUN_MODE=DOCKER` и `RUN_TAGS=ALL`, полностью фоновый прогон всех 4 сценариев без всплывающих окон на рабочем столе и проверка лога консоли (`Allure Summary: total=4, passed=4, failed=0, broken=0`).
+1. **Запуск в режиме `DOCKER` (Headless `Xvfb :99`):** выбор параметров `RUN_MODE=DOCKER` и `RUN_TAGS=ALL`, полностью фоновый прогон сценариев без всплывающих окон на рабочем столе и проверка лога консоли (`Allure Summary: passed, failed=0, broken=0`).
 2. **Запуск в режиме `HOST`:** демонстрация живого взаимодействия Менеджера тестирования и Клиента тестирования 1С на экране Ubuntu при выполнении `@E2E` и `@Smoke` сценариев.
 3. **Отчётность Allure в Jenkins:** публикация интерактивного отчёта со вложенными шагами `@ExportScenarios`, вложениями и скриншотами ошибок.
 
@@ -25,13 +25,19 @@
 ```text
 Project/
 ├── .github/
-│   └── copilot-instructions.md          # Правила архитектуры, BSL, OneScript, SQL и сверок для ИИ-агента
+│   └── copilot-instructions.md          # Правила архитектуры, BSL, OneScript, SQL, сверок и Anti-False-Positive
+│
+├── docker/                              # Автономный headless-стенд 1С + Vanessa Automation
+│   ├── Dockerfile                       # Сборка образа Ubuntu 24.04 + Xvfb + OneScript + vanessa-runner
+│   ├── entrypoint.sh                    # Инициализация виртуального дисплея Xvfb :99 и openbox
+│   └── DOCKER_SETUP.md                  # Пошаговая документация сборки, лицензирования и запуска в Docker
 │
 ├── features/                            # Бизнес-сценарии тестов (.feature), сгруппированные по модулям
 │   ├── nsi/                             # Нормативно-справочная информация (Справочники)
 │   │   └── create_counterparty.feature  # Создание контрагента с уникальным именем (@Smoke)
-│   └── sales/                           # Закупки, заказы и продажи
+│   └── sales/                           # Закупки, заказы, продажи и взаиморасчёты
 │       ├── e2e_order_flow.feature       # E2E: Поступление -> Заказ -> Продажа -> Остаток (@Regression @E2E)
+│       ├── e2e_payment_flow.feature     # E2E: Продажа -> Поступление денег -> Сверка долга (@Regression @E2E)
 │       ├── negative_stock_check.feature # Негативный тест: запрет продажи при нехватке (@Regression @Negative)
 │       └── negative_empty_sale.feature  # Негативный тест: запрет продажи без строк товаров (@Regression @Negative)
 │
@@ -39,17 +45,18 @@ Project/
 │   ├── nsi/
 │   │   └── Контрагенты.feature          # Шаги работы со справочником «Контрагенты»
 │   ├── sales/
-│   │   └── Документы.feature            # Шаги проведения документов и проверки ошибок продаж
+│   │   └── Документы.feature            # Шаги проведения документов (поступление, заказ, продажа, оплата) и проверки ошибок
 │   └── reports/
-│       └── Отчеты.feature               # Шаги формирования отчёта «Остатки товаров» и чтения ячеек
+│       └── Отчеты.feature               # Шаги формирования отчётов («Остатки товаров», «Взаиморасчеты») и чтения ячеек
 │
 ├── tools/                               # Конфигурация и скрипты консольного запуска (CI/CD)
-│   ├── VAParams.json                    # Параметры Vanessa Automation (пути, порт TestClient, теги, Allure)
-│   └── run_tests.sh                     # Bash-скрипт запуска тестов из терминала с очисткой процессов
+│   ├── VAParams.template.json           # Шаблон параметров Vanessa Automation
+│   ├── VAParams.json                    # Рабочий конфиг запуска (генерируется динамически)
+│   └── run_tests.sh                     # Bash-скрипт запуска тестов с автоопределением релиза 1С и проверкой Allure
 │
 ├── allure-results/                      # Сырые результаты прогона и скриншоты (не версионируется в Git)
-├── Jenkinsfile                          # Declarative Pipeline для параметризованного запуска в Jenkins
-├── .gitignore                           # Исключения для временных файлов, отчётов, логов и .vscode/mcp.json
+├── Jenkinsfile                          # Declarative Pipeline для параметризованного запуска (DOCKER / HOST)
+├── .gitignore                           # Исключения для временных файлов, отчётов, логов, дистрибутивов и .vscode/mcp.json
 └── README.md                            # Документация проекта
 ```
 
@@ -57,17 +64,17 @@ Project/
 1. **Модульность (`@ExportScenarios`):** UI-взаимодействие с формами 1С инкапсулировано в каталоге `libraries/`. Бизнес-сценарии в `features/` описывают только логику проверки.
 2. **Рекурсивная загрузка:** Vanessa Automation автоматически сканирует все вложенные подпапки внутри `features/` и `libraries/`, формируя иерархию пакетов в отчёте Allure.
 3. **Изоляция данных и окружения:**
-   * Тестовые контрагенты создаются с динамической меткой времени `Формат(ТекущаяДата(), "ДФ=ггггММддЧЧммсс")`.
+   * Тестовые контрагенты и банковские счета создаются с динамической меткой времени `Формат(ТекущаяДата(), "ДФ=ггггММддЧЧммсс")`.
    * Негативные сценарии закрывают несохранённые документы без записи в БД и прикрепляют скриншоты (`@screenshot`).
-   * В `run_tests.sh` реализована предварительная и финальная зачистка процессов `TestClient`.
+   * В `run_tests.sh` реализована предварительная и финальная зачистка процессов `TestClient`, а также валидация фактических статусов из JSON-файлов Allure с возвратом честного exit code для CI/CD.
 
 ## AI-Assisted разработка автотестов (Copilot + MCP)
 
 В проекте настроена связка **GitHub Copilot (VS Code Agent Mode)** и встроенного **MCP-сервера Vanessa Automation** для инспекции форм 1С в реальном времени и генерации тестов по стандартам репозитория:
 
-1. **Проектные стандарты (`.github/copilot-instructions.md`):** задают разделение на `features/` и `libraries/` (`@ExportScenarios`), стандарты встроенного языка 1С (разделение клиентского и серверного контекстов), кроссплатформенный OneScript для Ubuntu Linux, оптимизацию запросов 1С / PostgreSQL и практики сверок данных (`reconciliation`) / модульного тестирования (`YAxUnit`).
+1. **Проектные стандарты (`.github/copilot-instructions.md`):** задают разделение на `features/` и `libraries/` (`@ExportScenarios`), стандарты встроенного языка 1С (разделение клиентского и серверного контекстов), кроссплатформенный OneScript для Ubuntu Linux, оптимизацию запросов 1С / PostgreSQL, практики сверок данных (`reconciliation`), модульного тестирования (`YAxUnit`) и обязательную защиту от ложноположительных (`False Positive`) прогонов.
 2. **Инспекция живой базы по MCP:** в базу Менеджера тестирования установлено расширение `client_mcp` (`AddIn.WebTransport.mcp`), поднимающее локальный HTTP-сервер (`http://127.0.0.1:9874/mcp`). Локальный конфиг `.vscode/mcp.json` исключён из версионирования через `.gitignore`.
-3. **Рабочий пайплайн генерации теста:** при открытых сеансах Менеджера тестирования и Клиента тестирования 1С агент анализирует элементы активной формы (`get_form_analysis`), проверяет отсутствие дублей в `libraries/`, формирует экспортные шаги и бизнес-сценарий в `features/`, после чего валидирует его через запуск в Ванессе (`run_scenario`).
+3. **Рабочий пайплайн генерации теста:** при открытых сеансах Менеджера тестирования и Клиента тестирования 1С агент анализирует элементы активной формы (`get_form_analysis`), проверяет отсутствие дублей в `libraries/`, формирует экспортные шаги и бизнес-сценарий в `features/`, после чего валидирует полный прогон сценария в изолированном Docker-контейнере с проверкой длительности и вложенных `sub-steps` в Allure.
 
 ## Варианты запуска тестов
 
@@ -78,15 +85,17 @@ Project/
    ```
 2. **Автономный запуск в Docker (Headless Xvfb):**
    ```bash
-   docker run --rm --hostname 1c-ci-runner -v "$PWD:/workspace" \
+   docker run --rm --hostname 1c-ci-runner -v "\$PWD:/workspace" \
      1c-vanessa-headless:licensed ./tools/run_tests.sh
    ```
    Подробная инструкция по сборке образа, активации лицензии и восстановлению эталонной базы `.dt` описана в [DOCKER_SETUP.md](docker/DOCKER_SETUP.md).
 
-### 3. Генерация автономного HTML-отчёта (для артефактов CI/CD)
-```bash
-allure generate allure-results --clean --single-file -o allure-report
-```
+3. **Генерация автономного HTML-отчёта (для артефактов CI/CD):**
+   ```bash
+   sudo chown -R "(id -u):(id -g)" allure-results
+   allure generate allure-results --clean --single-file -o allure-report
+   ```
+
 ## Запуск автотестов через CI/CD (Jenkins Pipeline)
 Конфигурация конвейера описана как код в файле [Jenkinsfile](Jenkinsfile) и поддерживает запуск тестов через **Build with Parameters** в **двух режимах** (`RUN_MODE`):
 
@@ -94,4 +103,3 @@ allure generate allure-results --clean --single-file -o allure-report
 * **`HOST` (локальный режим):** запуск напрямую на хосте с визуальным отображением окон Менеджера тестирования и Клиента 1С на экране Ubuntu.
 
 Также перед запуском доступен выбор набора сценариев (`RUN_TAGS`: `ALL`, `Smoke`, `E2E`, `Regression`, `Negative`, `E2E,Smoke`). После завершения прогона пайплайн автоматически корректирует права на папку `allure-results` без `sudo`, проверяет фактические статусы тестов по результатам Allure и публикует интерактивный отчёт в карточке сборки Jenkins.
-
