@@ -117,4 +117,10 @@ services:
 #
 # 4. Остановить стенд и удалить временные тома БД после работы:
 #    docker compose -f docker/docker-compose.pg.yml down -v
+#
+# 5. Полный цикл одной командой (поднятие стенда -> ожидание READY готовности стенда! -> прогон Smoke -> остановка стенда):
+#    docker compose -f docker/docker-compose.pg.yml up -d && \
+#    until docker logs 1c-server-test 2>&1 | grep -q "READY!"; do sleep 2; done && \
+#    docker compose -f docker/docker-compose.pg.yml exec -w /workspace -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' 1c-server ./tools/run_tests.sh "Smoke" && \
+#    docker compose -f docker/docker-compose.pg.yml down -v
 # ==============================================================================
