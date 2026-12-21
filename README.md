@@ -4,9 +4,9 @@
 
 ## Стек технологий
 * **ОС и инструменты:** Ubuntu Linux, Bash, VS Code (`Cucumber Gherkin Full Support`, `Language 1C BSL`)
-* **Платформа и БД:** 1С:Предприятие 8.3 (Толстый клиент, режим `/TESTMANAGER` + Клиент тестирования)
+* **Платформа и БД:** 1С:Предприятие 8.3 (файловый и клиент-серверный режимы: кластер серверов `ragent`/`rmngr`/`rphost`, CLI-управление `ras`/`rac`, СУБД `PostgreSQL 18.3` сборка 1С)
 * **Фреймворк тестирования:** Vanessa Automation (BDD / TurboGherkin, `@ExportScenarios`)
-* **Контейнеризация и Headless:** Docker (`Ubuntu 24.04`, `Xvfb :99`, `openbox`, `ImageMagick`, `OneScript 2.2.0`, `vanessa-runner 3.0.2`)
+* **Контейнеризация и Headless:** Docker / Docker Compose (`Ubuntu 24.04`, `Xvfb :99`, `openbox`, `ImageMagick`, `OneScript 2.2.0`, `vanessa-runner 3.0.2`)
 * **CI/CD и отчётность:** Jenkins (`Declarative Pipeline`), Allure Report (`--single-file`, скриншоты ошибок)
 * **AI-assisted разработка:** VS Code + GitHub Copilot + встроенный MCP-сервер Vanessa Automation (`client_mcp` / `AddIn.WebTransport.mcp`), проектные инструкции `.github/copilot-instructions.md` (стандарты BSL, OneScript, SQL, YAxUnit, сверок данных и защиты от `False Positive`)
 
@@ -29,6 +29,7 @@ Project/
 │
 ├── docker/                              # Автономный headless-стенд 1С + Vanessa Automation
 │   ├── Dockerfile                       # Сборка образа Ubuntu 24.04 + Xvfb + OneScript + vanessa-runner
+│   ├── docker-compose.pg.yml            # Клиент-серверный контур: Сервер 1С 8.3 + PostgreSQL 18.3
 │   ├── entrypoint.sh                    # Инициализация виртуального дисплея Xvfb :99 и openbox
 │   └── DOCKER_SETUP.md                  # Пошаговая документация сборки, лицензирования и запуска в Docker
 │
@@ -50,7 +51,7 @@ Project/
 │       └── Отчеты.feature               # Шаги формирования отчётов («Остатки товаров», «Взаиморасчеты») и чтения ячеек
 │
 ├── tools/                               # Конфигурация и скрипты консольного запуска (CI/CD)
-│   ├── VAParams.template.json           # Шаблон параметров Vanessa Automation
+│   ├── VAParams.template.json           # Шаблон параметров Vanessa Automation (файловый и клиент-серверный)
 │   ├── VAParams.json                    # Рабочий конфиг запуска (генерируется динамически)
 │   └── run_tests.sh                     # Bash-скрипт запуска тестов с автоопределением релиза 1С и проверкой Allure
 │
@@ -66,7 +67,7 @@ Project/
 3. **Изоляция данных и окружения:**
    * Тестовые контрагенты и банковские счета создаются с динамической меткой времени `Формат(ТекущаяДата(), "ДФ=ггггММддЧЧммсс")`.
    * Негативные сценарии закрывают несохранённые документы без записи в БД и прикрепляют скриншоты (`@screenshot`).
-   * В `run_tests.sh` реализована предварительная и финальная зачистка процессов `TestClient`, а также валидация фактических статусов из JSON-файлов Allure с возвратом честного exit code для CI/CD.
+   * В `run_tests.sh` реализована предварительная и финальная зачистка процессов `TestClient`, поддержка как файловой (`File=...;`), так и клиент-серверной (`Srvr=...;Ref=...;`) строк подключения, а также валидация фактических статусов из JSON-файлов Allure с возвратом честного exit code для CI/CD.
 
 ## AI-Assisted разработка автотестов (Copilot + MCP)
 
@@ -83,16 +84,23 @@ Project/
    ./tools/run_tests.sh          # все сценарии
    ./tools/run_tests.sh "Smoke"  # фильтрация по тегу (или списку "E2E,Smoke")
    ```
-2. **Автономный запуск в Docker (Headless Xvfb):**
+2. **Автономный запуск в Docker (Headless Xvfb, файловая база):**
    ```bash
-   docker run --rm --hostname 1c-ci-runner -v "\$PWD:/workspace" \
+   docker run --rm --hostname 1c-ci-runner -v "$PWD:/workspace" \
      1c-vanessa-headless:licensed ./tools/run_tests.sh
    ```
    Подробная инструкция по сборке образа, активации лицензии и восстановлению эталонной базы `.dt` описана в [DOCKER_SETUP.md](docker/DOCKER_SETUP.md).
 
-3. **Генерация автономного HTML-отчёта (для артефактов CI/CD):**
+3. **Клиент-серверный запуск (Сервер 1С 8.3 + PostgreSQL 18.3 в Docker Compose):**
    ```bash
-   sudo chown -R "(id -u):(id -g)" allure-results
+   docker compose -f docker/docker-compose.pg.yml up --abort-on-container-exit
+   docker compose -f docker/docker-compose.pg.yml down -v
+   ```
+   Стенд поднимает пропатченный PostgreSQL 1C и кластер серверов 1С (`ragent` + `ras`), создаёт базу через CLI-утилиту `rac`, восстанавливает эталонный слепок `.dt` и запускает тесты по строке подключения `Srvr="1c-ci-runner";Ref="test_ib";`.
+
+4. **Генерация автономного HTML-отчёта (для артефактов CI/CD):**
+   ```bash
+   sudo chown -R "$(id -u):$(id -g)" allure-results
    allure generate allure-results --clean --single-file -o allure-report
    ```
 
