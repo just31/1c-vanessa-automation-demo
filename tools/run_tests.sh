@@ -18,6 +18,8 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # 2. Переменные окружения со значениями по умолчанию для локального ПК.
 #    В Jenkins и Docker переопределяются через переменные среды (-e ...):
 #    - MANAGER_USER: пользователь базы Менеджера (для пустой базы в Docker передаём "")
+#    - CLIENT_CONN: полная строка подключения к клиентской базе (если не задана явно,
+#      автоматически собирается как файловая File="$CLIENT_BASE";)
 PLATFORM_BIN="${PLATFORM_BIN:-}"
 if [ -z "$PLATFORM_BIN" ]; then
     PLATFORM_BIN="$(find /opt/1cv8/x86_64 -mindepth 2 -maxdepth 2 -type f -name '1cv8' -print 2>/dev/null | sort -V | tail -n 1)"
@@ -30,22 +32,24 @@ export PLATFORM_BIN
 MANAGER_BASE="${MANAGER_BASE:-/home/just8/Документы/InfoBase}"
 MANAGER_USER="${MANAGER_USER-Администратор}"
 CLIENT_BASE="${CLIENT_BASE:-/home/just8/Документы/InfoBase1}"
+CLIENT_CONN="${CLIENT_CONN:-File=\"$CLIENT_BASE\";}"
 VANESSA_EPF="${VANESSA_EPF:-/home/just8/Autotests/1С-Автоматизация/Vanessa/vanessa-automation.1.2.043.47/vanessa-automation/vanessa-automation.epf}"
 
 TEMPLATE_PARAMS="$PROJECT_DIR/tools/VAParams.template.json"
 VA_PARAMS="$PROJECT_DIR/tools/VAParams.json"
 
 # 3. Генерируем рабочий tools/VAParams.json из шаблона:
-#    - подставляем актуальные пути __PROJECT_DIR__ и __CLIENT_BASE__
+#    - подставляем актуальные пути __PROJECT_DIR__ и строку подключения __CLIENT_CONN__
+#      (поддерживает как файловый вариант File="...";, так и клиент-серверный Srvr="...";Ref="...";)
 #    - если передан 1-й аргумент (список тегов через запятую), формируем JSON-массив СписокТеговОтбор
 #    - Определяем динамически версию платформы из бинарника и подставляем её в `VAParams.json` (шаблон `VAParams.template.json` больше не хранит версию).
-python3 - "$TEMPLATE_PARAMS" "$VA_PARAMS" "$PROJECT_DIR" "$CLIENT_BASE" "$1" << 'EOF'
+python3 - "$TEMPLATE_PARAMS" "$VA_PARAMS" "$PROJECT_DIR" "$CLIENT_CONN" "$1" << 'EOF'
 import json, os, sys
 
-template_path, out_path, project_dir, client_base, tags_raw = sys.argv[1:6]
+template_path, out_path, project_dir, client_conn, tags_raw = sys.argv[1:6]
 
 with open(template_path, "r", encoding="utf-8") as f:
-    raw = f.read().replace("__PROJECT_DIR__", project_dir).replace("__CLIENT_BASE__", client_base)
+    raw = f.read().replace("__PROJECT_DIR__", project_dir).replace("__CLIENT_CONN__", client_conn.replace('"', '\\"'))
 
 data = json.loads(raw)
 
@@ -114,4 +118,3 @@ print(f"Allure Summary: total={total}, passed={counts['passed']}, failed={counts
 if counts["failed"] > 0 or counts["broken"] > 0:
     sys.exit(1)
 EOF
-

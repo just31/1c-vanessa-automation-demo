@@ -1,0 +1,106 @@
+# ==============================================================================
+# Экспериментальный стенд: Клиент-серверный вариант 1С:Предприятие + PostgreSQL
+# Шаг 2: Поднятие PostgreSQL 1C -> Кластер 1С -> Создание БД -> Загрузка .dt
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # Сервис 1: Пропатченная СУБД PostgreSQL для работы с 1С:Предприятие
+  # ----------------------------------------------------------------------------
+  pg1c:
+    image: whitemanprk/postgres-1c:latest   # Готовый образ PostgreSQL с патчами 1С из Docker Hub
+    container_name: pg1c-test               # Имя контейнера СУБД
+    hostname: pg1c                          # Сетевое имя внутри сети Docker (адрес сервера БД для 1С)
+    # Разрешаем PostgreSQL принимать TCP-подключения со всех интерфейсов (*),
+    # чтобы соседний контейнер 1c-server мог подключиться к порту 5432
+    command: ["postgres", "-c", "listen_addresses=*"]
+    environment:
+      POSTGRES_USER: postgres               # Суперпользователь PostgreSQL
+      POSTGRES_PASSWORD: postgrespass       # Пароль от СУБД
+      # Доверительная авторизация внутри изолированной сети Docker (упрощает тестовый стенд)
+      POSTGRES_HOST_AUTH_METHOD: trust
+      # Обязательные настройки кодировки и русской локали для корректной сортировки строк в 1С
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=ru_RU.UTF-8"
+    healthcheck:
+      # Проверка готовности: 1c-server будет ждать, пока PostgreSQL не начнёт принимать запросы
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ----------------------------------------------------------------------------
+  # Сервис 2: Кластер серверов 1С (ragent + ras + rac) и Конфигуратор 1С
+  # ----------------------------------------------------------------------------
+  1c-server:
+    image: 1c-vanessa-headless:licensed     # Наш образ с платформой 1С и активированной лицензией
+    container_name: 1c-server-test
+    hostname: 1c-ci-runner                  # То же имя хоста, к которому привязана лицензия 1С
+    depends_on:
+      pg1c:
+        # Не стартуем 1С до тех пор, пока PostgreSQL не пройдёт healthcheck
+        condition: service_healthy
+    volumes:
+      - ../:/workspace                      # Монтируем проект (отсюда возьмём docker/distr/1cv8.dt)
+    entrypoint: ["/bin/bash", "-c"]         # Переопределяем стандартный entrypoint.sh
+    command:
+      - |
+        # Останавливаем выполнение скрипта при любой ошибке
+        set -e
+
+        # 1. Поднимаем виртуальный экран Xvfb (:99) и оконный менеджер openbox,
+        #    так как Конфигуратор 1С (1cv8 DESIGNER) требует графический дисплей при запуске
+        Xvfb :99 -screen 0 1920x1080x24 -ac &
+        sleep 1
+        openbox &
+
+        # 2. Запускаем Агент сервера 1С (ragent) в фоне (&) с каталогом настроек кластера
+        /opt/1cv8/current/ragent -d /var/1C/cluster &
+        sleep 2
+
+        # 3. Запускаем Сервер администрирования (ras) для управления кластером из консоли
+        /opt/1cv8/current/ras cluster --daemon
+        sleep 2
+
+        # 4. Получаем уникальный UUID созданного кластера серверов 1С через утилиту rac
+        CLUSTER_ID=$$(/opt/1cv8/current/rac cluster list | awk '/cluster/ {print $$3; exit}')
+        echo "Cluster ID: $$CLUSTER_ID"
+
+        # 5. Регистрируем новую базу test_ib в кластере 1С и одновременно создаём БД в PostgreSQL:
+        #    --dbms=PostgreSQL: тип СУБД
+        #    --db-server=pg1c: имя контейнера PostgreSQL в сети Docker
+        #    --create-database: автоматически создать пустую БД в PostgreSQL
+        #    --license-distribution=allow: разрешить серверу 1С выдавать лицензии сеансам
+        /opt/1cv8/current/rac infobase create \
+          --cluster=$$CLUSTER_ID \
+          --name=test_ib \
+          --dbms=PostgreSQL \
+          --db-server=pg1c \
+          --db-name=test_ib \
+          --db-user=postgres \
+          --db-pwd=postgrespass \
+          --locale=ru_RU \
+          --create-database \
+          --license-distribution=allow
+
+        # 6. Загружаем эталонный слепок 1cv8.dt в клиент-серверную базу через Конфигуратор:
+        #    /DisableStartupDialogs — отключает модальные окна при первом входе
+        #    /Out /tmp/restore.log — записывает результат работы Конфигуратора в лог
+        echo "Restoring 1cv8.dt into PostgreSQL infobase..."
+        /opt/1cv8/current/1cv8 DESIGNER /S"1c-ci-runner\test_ib" \
+          /DisableStartupDialogs \
+          /RestoreIB "/workspace/docker/distr/1cv8.dt" \
+          /Out /tmp/restore.log || (cat /tmp/restore.log && exit 1)
+        cat /tmp/restore.log
+        echo "SUCCESS! Database test_ib successfully restored into PostgreSQL!"
+
+        # 7. Запускаем Smoke-тест против клиент-серверной базы 1С в PostgreSQL!
+        echo "Running Smoke test against PostgreSQL 1C..."
+        cd /workspace
+        CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' ./tools/run_tests.sh "Smoke"
+
+
+        # 7. Запускаем Smoke-тест против клиент-серверной базы 1С в PostgreSQL!
+        echo "Running Smoke test against PostgreSQL 1C..."
+        cd /workspace
+        CLIENT_CONN='Srvr="127.0.0.1";Ref="test_ib";' ./tools/run_tests.sh "Smoke"
+
