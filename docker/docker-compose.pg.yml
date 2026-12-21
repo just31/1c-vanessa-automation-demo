@@ -1,6 +1,7 @@
 # ==============================================================================
-# Экспериментальный стенд: Клиент-серверный вариант 1С:Предприятие + PostgreSQL
-# Шаг 2: Поднятие PostgreSQL 1C -> Кластер 1С -> Создание БД -> Загрузка .dt
+# Эталонный стенд (Production-like): Клиент-серверный 1С:Предприятие + PostgreSQL
+# Назначение: поднимает в фоне PostgreSQL 1C и кластер серверов 1С с базой test_ib,
+# чтобы запускать любые наборы автотестов снаружи через `docker compose exec`.
 # ==============================================================================
 
 services:
@@ -29,7 +30,7 @@ services:
       retries: 10
 
   # ----------------------------------------------------------------------------
-  # Сервис 2: Кластер серверов 1С (ragent + ras + rac) и Конфигуратор 1С
+  # Сервис 2: Кластер серверов 1С (ragent + ras + rac) и виртуальный дисплей Xvfb
   # ----------------------------------------------------------------------------
   1c-server:
     image: 1c-vanessa-headless:licensed     # Наш образ с платформой 1С и активированной лицензией
@@ -40,21 +41,21 @@ services:
         # Не стартуем 1С до тех пор, пока PostgreSQL не пройдёт healthcheck
         condition: service_healthy
     volumes:
-      - ../:/workspace                      # Монтируем проект (отсюда возьмём docker/distr/1cv8.dt)
+      - ../:/workspace                      # Монтируем проект (отсюда берём .dt и скрипты тестов)
     entrypoint: ["/bin/bash", "-c"]         # Переопределяем стандартный entrypoint.sh
     command:
       - |
-        # Останавливаем выполнение скрипта при любой ошибке
         set -e
 
-        # 1. Поднимаем виртуальный экран Xvfb (:99) и оконный менеджер openbox,
-        #    так как Конфигуратор 1С (1cv8 DESIGNER) требует графический дисплей при запуске
+        # 1. Поднимаем виртуальный экран Xvfb (:99) и оконный менеджер openbox
         Xvfb :99 -screen 0 1920x1080x24 -ac &
         sleep 1
         openbox &
 
-        # 2. Запускаем Агент сервера 1С (ragent) в фоне (&) с каталогом настроек кластера
+        # 2. Запускаем Агент сервера 1С (ragent) в фоне и запоминаем его PID,
+        #    чтобы в конце удерживать контейнер запущенным (wait $RAGENT_PID)
         /opt/1cv8/current/ragent -d /var/1C/cluster &
+        RAGENT_PID=$$!
         sleep 2
 
         # 3. Запускаем Сервер администрирования (ras) для управления кластером из консоли
@@ -65,11 +66,7 @@ services:
         CLUSTER_ID=$$(/opt/1cv8/current/rac cluster list | awk '/cluster/ {print $$3; exit}')
         echo "Cluster ID: $$CLUSTER_ID"
 
-        # 5. Регистрируем новую базу test_ib в кластере 1С и одновременно создаём БД в PostgreSQL:
-        #    --dbms=PostgreSQL: тип СУБД
-        #    --db-server=pg1c: имя контейнера PostgreSQL в сети Docker
-        #    --create-database: автоматически создать пустую БД в PostgreSQL
-        #    --license-distribution=allow: разрешить серверу 1С выдавать лицензии сеансам
+        # 5. Регистрируем новую базу test_ib в кластере 1С и создаём БД в PostgreSQL
         /opt/1cv8/current/rac infobase create \
           --cluster=$$CLUSTER_ID \
           --name=test_ib \
@@ -82,25 +79,45 @@ services:
           --create-database \
           --license-distribution=allow
 
-        # 6. Загружаем эталонный слепок 1cv8.dt в клиент-серверную базу через Конфигуратор:
-        #    /DisableStartupDialogs — отключает модальные окна при первом входе
-        #    /Out /tmp/restore.log — записывает результат работы Конфигуратора в лог
+        # 6. Загружаем эталонный слепок 1cv8.dt в клиент-серверную базу через Конфигуратор
         echo "Restoring 1cv8.dt into PostgreSQL infobase..."
         /opt/1cv8/current/1cv8 DESIGNER /S"1c-ci-runner\test_ib" \
           /DisableStartupDialogs \
           /RestoreIB "/workspace/docker/distr/1cv8.dt" \
           /Out /tmp/restore.log || (cat /tmp/restore.log && exit 1)
         cat /tmp/restore.log
-        echo "SUCCESS! Database test_ib successfully restored into PostgreSQL!"
 
-        # 7. Запускаем Smoke-тест против клиент-серверной базы 1С в PostgreSQL!
-        echo "Running Smoke test against PostgreSQL 1C..."
-        cd /workspace
-        CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' ./tools/run_tests.sh "Smoke"
+        echo "=================================================================="
+        echo "READY! Кластер 1С + PostgreSQL готов к запуску тестов."
+        echo "=================================================================="
 
+        # 7. Удерживаем контейнер активным, пока работает процесс кластера 1С (ragent),
+        #    чтобы можно было динамически запускать тесты через docker compose exec
+        wait $$RAGENT_PID
 
-        # 7. Запускаем Smoke-тест против клиент-серверной базы 1С в PostgreSQL!
-        echo "Running Smoke test against PostgreSQL 1C..."
-        cd /workspace
-        CLIENT_CONN='Srvr="127.0.0.1";Ref="test_ib";' ./tools/run_tests.sh "Smoke"
-
+# ==============================================================================
+# ШПАРГАЛКА ПО ДИНАМИЧЕСКОМУ ЗАПУСКУ ТЕСТОВ НА ЭТОМ СТЕНДЕ:
+#
+# 1. Поднять стенд в фоне (PostgreSQL + кластер 1С + загрузка 1cv8.dt):
+#    docker compose -f docker/docker-compose.pg.yml up -d
+#    (подождать ~15 сек и проверить готовность: docker logs 1c-server-test)
+#
+# 2. Запускать любые наборы тестов динамически без перезапуска кластера:
+#    - Только @Smoke:
+#      docker compose -f docker/docker-compose.pg.yml exec -w /workspace \
+#        -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' \
+#        1c-server ./tools/run_tests.sh "Smoke"
+#
+#    - Только @E2E:
+#      docker compose -f docker/docker-compose.pg.yml exec -w /workspace \
+#        -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' \
+#        1c-server ./tools/run_tests.sh "E2E"
+#
+#    - Все сценарии (аргумент не передаём):
+#      docker compose -f docker/docker-compose.pg.yml exec -w /workspace \
+#        -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' \
+#        1c-server ./tools/run_tests.sh
+#
+# 3. Остановить стенд и удалить временные тома БД после работы:
+#    docker compose -f docker/docker-compose.pg.yml down -v
+# ==============================================================================
