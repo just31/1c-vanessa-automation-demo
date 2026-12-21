@@ -93,10 +93,19 @@ Project/
 
 3. **Клиент-серверный запуск (Сервер 1С 8.3 + PostgreSQL 18.3 в Docker Compose):**
    ```bash
-   docker compose -f docker/docker-compose.pg.yml up --abort-on-container-exit
+   # Поднятие инфраструктуры в фоне (PostgreSQL 18.3 + кластер 1С + загрузка 1cv8.dt)
+   docker compose -f docker/docker-compose.pg.yml up -d
+   until docker logs 1c-server-test 2>&1 | grep -q "READY!"; do sleep 2; done
+
+   # Динамический запуск нужного набора тестов ("Smoke", "E2E" или без аргумента — все тесты)
+   docker compose -f docker/docker-compose.pg.yml exec -w /workspace \
+     -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' \
+     1c-server ./tools/run_tests.sh "Smoke"
+
+   # Остановка стенда и очистка временных томов PostgreSQL
    docker compose -f docker/docker-compose.pg.yml down -v
    ```
-   Стенд поднимает пропатченный PostgreSQL 1C и кластер серверов 1С (`ragent` + `ras`), создаёт базу через CLI-утилиту `rac`, восстанавливает эталонный слепок `.dt` и запускает тесты по строке подключения `Srvr="1c-ci-runner";Ref="test_ib";`.
+   Стенд поднимает пропатченный PostgreSQL 1C и кластер серверов 1С (`ragent` + `ras`), создаёт базу через CLI-утилиту `rac`, восстанавливает эталонный слепок `.dt` и позволяет динамически прогонять любые наборы тестов по строке подключения `Srvr="1c-ci-runner";Ref="test_ib";`.
 
 4. **Генерация автономного HTML-отчёта (для артефактов CI/CD):**
    ```bash
