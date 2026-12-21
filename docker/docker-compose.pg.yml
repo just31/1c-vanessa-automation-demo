@@ -53,7 +53,7 @@ services:
         openbox &
 
         # 2. Запускаем Агент сервера 1С (ragent) в фоне и запоминаем его PID,
-        #    чтобы в конце удерживать контейнер запущенным (wait $RAGENT_PID)
+        #    чтобы в конце удерживать контейнер запущенным (wait RAGENT_PID)
         /opt/1cv8/current/ragent -d /var/1C/cluster &
         RAGENT_PID=$$!
         sleep 2
@@ -96,28 +96,25 @@ services:
         wait $$RAGENT_PID
 
 # ==============================================================================
-# ШПАРГАЛКА ПО ДИНАМИЧЕСКОМУ ЗАПУСКУ ТЕСТОВ НА ЭТОМ СТЕНДЕ:
+# ШПАРГАЛКА ПО ДИНАМИЧЕСКОМУ ЗАПУСКУ ТЕСТОВ НА ЭТОМ СТЕНДЕ (БЕЗ СИМВОЛОВ #):
 #
 # 1. Поднять стенд в фоне (PostgreSQL + кластер 1С + загрузка 1cv8.dt):
 #    docker compose -f docker/docker-compose.pg.yml up -d
-#    (подождать ~15 сек и проверить готовность: docker logs 1c-server-test)
+#    (подождать ~15 сек и проверить надпись READY!: docker logs 1c-server-test)
 #
 # 2. Запускать любые наборы тестов динамически без перезапуска кластера:
 #    - Только @Smoke:
-#      docker compose -f docker/docker-compose.pg.yml exec -w /workspace \
-#        -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' \
-#        1c-server ./tools/run_tests.sh "Smoke"
+#      docker compose -f docker/docker-compose.pg.yml exec -w /workspace -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' 1c-server ./tools/run_tests.sh "Smoke"
 #
 #    - Только @E2E:
-#      docker compose -f docker/docker-compose.pg.yml exec -w /workspace \
-#        -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' \
-#        1c-server ./tools/run_tests.sh "E2E"
+#      docker compose -f docker/docker-compose.pg.yml exec -w /workspace -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' 1c-server ./tools/run_tests.sh "E2E"
 #
 #    - Все сценарии (аргумент не передаём):
-#      docker compose -f docker/docker-compose.pg.yml exec -w /workspace \
-#        -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' \
-#        1c-server ./tools/run_tests.sh
+#      docker compose -f docker/docker-compose.pg.yml exec -w /workspace -e CLIENT_CONN='Srvr="1c-ci-runner";Ref="test_ib";' 1c-server ./tools/run_tests.sh
 #
-# 3. Остановить стенд и удалить временные тома БД после работы:
+# 3. Открыть отчёт Allure на хосте после прогона:
+#    sudo chown -R "$(id -u):$(id -g)" allure-results && allure serve allure-results
+#
+# 4. Остановить стенд и удалить временные тома БД после работы:
 #    docker compose -f docker/docker-compose.pg.yml down -v
 # ==============================================================================
