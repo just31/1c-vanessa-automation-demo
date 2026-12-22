@@ -37,10 +37,11 @@ Project/
 │   ├── nsi/                             # Нормативно-справочная информация (Справочники)
 │   │   └── create_counterparty.feature  # Создание контрагента с уникальным именем (@Smoke)
 │   └── sales/                           # Закупки, заказы, продажи и взаиморасчёты
-│       ├── e2e_order_flow.feature       # E2E: Поступление -> Заказ -> Продажа -> Остаток (@Regression @E2E)
-│       ├── e2e_payment_flow.feature     # E2E: Продажа -> Поступление денег -> Сверка долга (@Regression @E2E)
-│       ├── negative_stock_check.feature # Негативный тест: запрет продажи при нехватке (@Regression @Negative)
-│       └── negative_empty_sale.feature  # Негативный тест: запрет продажи без строк товаров (@Regression @Negative)
+│       ├── e2e_order_flow.feature           # E2E: Поступление -> Заказ -> Продажа -> Остаток (@Regression @E2E)
+│       ├── e2e_payment_flow.feature         # E2E: Продажа -> Поступление денег -> Сверка долга (@Regression @E2E)
+│       ├── negative_stock_check.feature     # Негативный тест: запрет продажи при нехватке (@Regression @Negative)
+│       ├── negative_empty_sale.feature      # Негативный тест: запрет продажи без строк товаров (@Regression @Negative)
+│       └── negative_required_fields.feature # Параметризованный тест обязательных реквизитов (@Regression @Negative)
 │
 ├── libraries/                           # Библиотеки переиспользуемых шагов (@ExportScenarios, аналог Page Object)
 │   ├── nsi/
@@ -76,7 +77,7 @@ Project/
 
 В проекте настроена связка **GitHub Copilot (VS Code Agent Mode)** и встроенного **MCP-сервера Vanessa Automation** для инспекции форм 1С в реальном времени и генерации тестов по стандартам репозитория:
 
-1. **Проектные стандарты (`.github/copilot-instructions.md`):** задают разделение на `features/` и `libraries/` (`@ExportScenarios`), стандарты встроенного языка 1С (разделение клиентского и серверного контекстов), кроссплатформенный OneScript для Ubuntu Linux, оптимизацию запросов 1С / PostgreSQL, практики сверок данных (`reconciliation`), модульного тестирования (`YAxUnit`) и обязательную защиту от ложноположительных (`False Positive`) прогонов.
+1. **Проектные стандарты (`.github/copilot-instructions.md`):** задают разделение на `features/` и `libraries/` (`@ExportScenarios`), стандарты встроенного языка 1С (разделение клиентского и серверного контекстов), кроссплатформенный OneScript для Ubuntu Linux, оптимизацию запросов 1С / PostgreSQL, практики сверок данных (`reconciliation`), модульного тестирования (`YAxUnit`), обязательную защиту от ложноположительных (`False Positive`) прогонов и правило проверки синтаксиса TurboGherkin по исходникам Ванессы (`Source-First`).
 2. **Инспекция живой базы по MCP:** в базу Менеджера тестирования установлено расширение `client_mcp` (`AddIn.WebTransport.mcp`), поднимающее локальный HTTP-сервер (`http://127.0.0.1:9874/mcp`). Локальный конфиг `.vscode/mcp.json` исключён из версионирования через `.gitignore`.
 3. **Рабочий пайплайн генерации теста:** при открытых сеансах Менеджера тестирования и Клиента тестирования 1С агент анализирует элементы активной формы (`get_form_analysis`), проверяет отсутствие дублей в `libraries/`, формирует экспортные шаги и бизнес-сценарий в `features/`, после чего валидирует полный прогон сценария в изолированном Docker-контейнере с проверкой длительности и вложенных `sub-steps` в Allure.
 
