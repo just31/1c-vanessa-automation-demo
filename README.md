@@ -7,7 +7,7 @@
 * **Платформа и БД:** 1С:Предприятие 8.3 (файловый и клиент-серверный режимы: кластер серверов `ragent`/`rmngr`/`rphost`, CLI-управление `ras`/`rac`, СУБД `PostgreSQL 18.3` сборка 1С)
 * **Фреймворк тестирования:** Vanessa Automation (BDD / TurboGherkin, `@ExportScenarios`)
 * **Контейнеризация и Headless:** Docker / Docker Compose (`Ubuntu 24.04`, `Xvfb :99`, `openbox`, `ImageMagick`, `OneScript 2.2.0`, `vanessa-runner 3.0.2`)
-* **CI/CD и отчётность:** Jenkins (`Declarative Pipeline`), Allure Report (`--single-file`, скриншоты ошибок)
+* **CI/CD и отчётность:** Jenkins (`Declarative Pipeline`), Allure Report (`--single-file`, скриншоты ошибок), утилита анализа отчётов на OneScript (BSL)
 * **AI-assisted разработка:** VS Code + GitHub Copilot + встроенный MCP-сервер Vanessa Automation (`client_mcp` / `AddIn.WebTransport.mcp`), проектные инструкции `.github/copilot-instructions.md` (стандарты BSL, OneScript, SQL, YAxUnit, сверок данных и защиты от `False Positive`)
 
 ## Демонстрация работы CI/CD (Видео)
@@ -54,7 +54,8 @@ Project/
 ├── tools/                               # Конфигурация и скрипты консольного запуска (CI/CD)
 │   ├── VAParams.template.json           # Шаблон параметров Vanessa Automation (файловый и клиент-серверный)
 │   ├── VAParams.json                    # Рабочий конфиг запуска (генерируется динамически)
-│   └── run_tests.sh                     # Bash-скрипт запуска тестов с автоопределением релиза 1С и проверкой Allure
+│   ├── run_tests.sh                     # Bash-скрипт запуска тестов с автоопределением релиза 1С и проверкой Allure
+│   └── parse_allure.os                  # OneScript (BSL) утилита парсинга JSON-отчётов Allure и подсчёта метрик прогона
 │
 ├── allure-results/                      # Сырые результаты прогона и скриншоты (не версионируется в Git)
 ├── Jenkinsfile                          # Declarative Pipeline для параметризованного запуска (DOCKER / HOST)
