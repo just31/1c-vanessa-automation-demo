@@ -7,7 +7,7 @@
 * **Платформа и БД:** 1С:Предприятие 8.3 (файловый и клиент-серверный режимы: кластер серверов `ragent`/`rmngr`/`rphost`, CLI-управление `ras`/`rac`, СУБД `PostgreSQL 18.3` сборка 1С)
 * **Фреймворк тестирования:** Vanessa Automation (BDD / TurboGherkin, `@ExportScenarios`)
 * **Контейнеризация и Headless:** Docker / Docker Compose (`Ubuntu 24.04`, `Xvfb :99`, `openbox`, `ImageMagick`, `OneScript 2.2.0`, `vanessa-runner 3.0.2`)
-* **CI/CD и отчётность:** Jenkins (`Declarative Pipeline`), Allure Report (`--single-file`, скриншоты ошибок), утилита анализа отчётов на OneScript (BSL)
+* **CI/CD, API и отчётность:** Jenkins (`Declarative Pipeline`), Allure Report (`--single-file`, скриншоты ошибок), утилиты на OneScript (BSL) для парсинга Allure и smoke-проверки REST API (`HTTPСоединение` + JSON)
 * **AI-assisted разработка:** VS Code + GitHub Copilot + встроенный MCP-сервер Vanessa Automation (`client_mcp` / `AddIn.WebTransport.mcp`), проектные инструкции `.github/copilot-instructions.md` (стандарты BSL, OneScript, SQL, YAxUnit, сверок данных и защиты от `False Positive`)
 
 ## Демонстрация работы CI/CD (Видео)
@@ -56,6 +56,7 @@ Project/
 │   ├── VAParams.json                    # Рабочий конфиг запуска (генерируется динамически)
 │   ├── run_tests.sh                     # Bash-скрипт запуска тестов с автоопределением релиза 1С и проверкой Allure
 │   └── parse_allure.os                  # OneScript (BSL) утилита парсинга JSON-отчётов Allure и подсчёта метрик прогона
+│   └── api_smoke_check.os               # OneScript (BSL) утилита smoke-проверки REST API (HTTPСоединение, POST JSON, валидация ответа)
 │
 ├── allure-results/                      # Сырые результаты прогона и скриншоты (не версионируется в Git)
 ├── Jenkinsfile                          # Declarative Pipeline для параметризованного запуска (DOCKER / HOST)
