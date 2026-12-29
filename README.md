@@ -51,11 +51,16 @@ Project/
 │   └── reports/
 │       └── Отчеты.feature               # Шаги формирования отчётов («Остатки товаров», «Взаиморасчеты») и чтения ячеек
 │
+├── examples/                            # Эталонные BDD-сценарии для типовых конфигураций 1С (портфолио)
+│   └── typical_configs/
+│       ├── bp_vat_and_osv_check.feature         # 1С:БП — проверка проводок Дт/Кт, НДС 20% и отчёта ОСВ
+│       └── ut_reserve_and_discount_check.feature # 1С:УТ — защита резервов и округление скидок
+│
 ├── tools/                               # Конфигурация и скрипты консольного запуска (CI/CD)
 │   ├── VAParams.template.json           # Шаблон параметров Vanessa Automation (файловый и клиент-серверный)
 │   ├── VAParams.json                    # Рабочий конфиг запуска (генерируется динамически)
 │   ├── run_tests.sh                     # Bash-скрипт запуска тестов с автоопределением релиза 1С и проверкой Allure
-│   └── parse_allure.os                  # OneScript (BSL) утилита парсинга JSON-отчётов Allure и подсчёта метрик прогона
+│   ├── parse_allure.os                  # OneScript (BSL) утилита парсинга JSON-отчётов Allure и подсчёта метрик прогона
 │   └── api_smoke_check.os               # OneScript (BSL) утилита smoke-проверки REST API (HTTPСоединение, POST JSON, валидация ответа)
 │
 ├── allure-results/                      # Сырые результаты прогона и скриншоты (не версионируется в Git)
