@@ -53,9 +53,10 @@ Project/
 │
 ├── examples/                            # Эталонные BDD-сценарии для типовых конфигураций 1С (портфолио)
 │   └── typical_configs/
-│       ├── bp_vat_and_osv_check.feature          # 1С:БП — проверка проводок Дт/Кт, НДС 20% и отчёта ОСВ
+│       ├── bp_vat_and_osv_check.feature           # 1С:БП — проверка проводок Дт/Кт, НДС 20% и отчёта ОСВ
 │       ├── ut_reserve_and_discount_check.feature  # 1С:УТ — защита резервов и округление скидок
-│       └── zup_salary_and_ndfl_check.feature      # 1С:ЗУП — расчёт оклада, отклонений, НДФЛ и расчётного листка
+│       ├── zup_salary_and_ndfl_check.feature      # 1С:ЗУП — расчёт оклада, отклонений, НДФЛ и расчётного листка
+│       └── fintech_pif_scha_and_repo_check.feature # 1С:УК (Финтех) — закрытие опердня ПИФ, расчёт СЧА/пая, РЕПО и XBRL
 │
 ├── tools/                               # Конфигурация и скрипты консольного запуска (CI/CD)
 │   ├── VAParams.template.json           # Шаблон параметров Vanessa Automation (файловый и клиент-серверный)
